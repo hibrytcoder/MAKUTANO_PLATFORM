@@ -51,8 +51,9 @@ func main() {
 	// Configure CORS
 	router.Use(cors.New(cors.Config{
 		AllowOrigins: []string{
-			"http://localhost:3000",
-		},
+    "http://localhost:3000",
+    "https://makutano-frontend.onrender.com",
+},
 
 		AllowMethods: []string{
 			"GET",
