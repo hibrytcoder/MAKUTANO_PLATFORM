@@ -1,0 +1,18 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Frontend dependencies and builds
+node_modules/
+.next/
+out/
+dist/
+build/
+
+# Private keys
+*.pem
+*.key
+
+# Logs
+*.log

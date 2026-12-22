@@ -1,0 +1,205 @@
+package controllers
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+type AdminDashboardController struct {
+	DB *gorm.DB
+}
+
+func NewAdminDashboardController(db *gorm.DB) *AdminDashboardController {
+	return &AdminDashboardController{DB: db}
+}
+
+type orderStatusCount struct {
+	Status string `json:"status"`
+	Count  int64  `json:"count"`
+}
+
+type paymentStatusCount struct {
+	Status string `json:"status"`
+	Count  int64  `json:"count"`
+}
+
+type escrowStatusCount struct {
+	Status string `json:"status"`
+	Count  int64  `json:"count"`
+}
+
+func (ctrl *AdminDashboardController) GetOverview(c *gin.Context) {
+	var totalOrders int64
+	if err := ctrl.DB.Table("orders").Count(&totalOrders).Error; err != nil {
+		errorResponse(c, http.StatusInternalServerError, "Could not retrieve order totals")
+		return
+	}
+
+	var orderStatuses []orderStatusCount
+	if err := ctrl.DB.Table("orders").
+		Select("status, COUNT(*) AS count").
+		Group("status").
+		Scan(&orderStatuses).Error; err != nil {
+		errorResponse(c, http.StatusInternalServerError, "Could not retrieve order status breakdown")
+		return
+	}
+
+	var heldEscrow struct {
+		Orders int64 `json:"orders"`
+		Amount int64 `json:"amount_tzs"`
+	}
+	if err := ctrl.DB.Table("orders").
+		Select("COUNT(*) AS orders, COALESCE(SUM(gross_amount_tzs), 0) AS amount").
+		Where("escrow_status = ?", "held_in_escrow").
+		Scan(&heldEscrow).Error; err != nil {
+		errorResponse(c, http.StatusInternalServerError, "Could not retrieve held escrow totals")
+		return
+	}
+
+	var disputedOrders int64
+	if err := ctrl.DB.Table("orders").
+		Where("escrow_status = ?", "disputed").
+		Count(&disputedOrders).Error; err != nil {
+		errorResponse(c, http.StatusInternalServerError, "Could not retrieve dispute totals")
+		return
+	}
+
+	var escrowStatuses []escrowStatusCount
+	if err := ctrl.DB.Table("orders").
+		Select("escrow_status AS status, COUNT(*) AS count").
+		Group("escrow_status").
+		Scan(&escrowStatuses).Error; err != nil {
+		errorResponse(c, http.StatusInternalServerError, "Could not retrieve escrow status breakdown")
+		return
+	}
+
+	var paymentStatuses []paymentStatusCount
+	if err := ctrl.DB.Table("payments").
+		Select("status, COUNT(*) AS count").
+		Group("status").
+		Scan(&paymentStatuses).Error; err != nil {
+		errorResponse(c, http.StatusInternalServerError, "Could not retrieve payment status breakdown")
+		return
+	}
+
+	var successfulPayments struct {
+		Count  int64 `json:"count"`
+		Amount int64 `json:"amount_tzs"`
+	}
+	if err := ctrl.DB.Table("payments").
+		Select("COUNT(*) AS count, COALESCE(SUM(amount_tzs), 0) AS amount").
+		Where("status = ?", "succeeded").
+		Scan(&successfulPayments).Error; err != nil {
+		errorResponse(c, http.StatusInternalServerError, "Could not retrieve successful payment totals")
+		return
+	}
+
+	successResponse(c, http.StatusOK, "Admin dashboard overview retrieved", gin.H{
+		"orders": gin.H{
+			"total":     totalOrders,
+			"by_status": orderStatuses,
+		},
+		"escrow": gin.H{
+			"held_orders":     heldEscrow.Orders,
+			"by_status":       escrowStatuses,
+			"held_amount_tzs": heldEscrow.Amount,
+			"disputed_orders": disputedOrders,
+		},
+		"payments": gin.H{
+			"by_status":             paymentStatuses,
+			"successful_count":      successfulPayments.Count,
+			"successful_amount_tzs": successfulPayments.Amount,
+		},
+	})
+}
+
+type adminEscrowQueueRow struct {
+	ID                string     `json:"id"`
+	OrderCode         string     `json:"order_code"`
+	InvoiceNumber     *string    `json:"invoice_number"`
+	BuyerName         string     `json:"buyer_name"`
+	BuyerPhone        string     `json:"buyer_phone"`
+	SellerCompany     string     `json:"seller_company"`
+	SellerName        string     `json:"seller_name"`
+	GrossAmount       int64      `json:"gross_amount_tzs"`
+	OwnerFee          int64      `json:"owner_fee_tzs"`
+	SellerPayout      int64      `json:"seller_payout_tzs"`
+	FleetPayout       int64      `json:"fleet_payout_tzs"`
+	EscrowStatus      string     `json:"escrow_status"`
+	DisputeReason     *string    `json:"dispute_reason"`
+	PaymentRail       string     `json:"payment_rail"`
+	PaymentReference  *string    `json:"payment_reference"`
+	PaymentStatus     *string    `json:"payment_status"`
+	PaymentAmount     *int64     `json:"payment_amount_tzs"`
+	MerchantReference *string    `json:"merchant_reference"`
+	ProviderReference *string    `json:"provider_reference"`
+	PaidAt            *time.Time `json:"paid_at"`
+	CreatedAt         time.Time  `json:"created_at"`
+	ReleasedAt        *time.Time `json:"released_at"`
+}
+
+func (ctrl *AdminDashboardController) GetEscrowQueue(c *gin.Context) {
+	rows := make([]adminEscrowQueueRow, 0)
+
+	query := `
+        SELECT
+            o.id,
+            o.order_code,
+            pi.invoice_number,
+            buyer.full_name AS buyer_name,
+            buyer.phone AS buyer_phone,
+            sp.company_name AS seller_company,
+            seller.full_name AS seller_name,
+            o.gross_amount_tzs,
+            o.owner_fee_tzs,
+            o.seller_payout_tzs,
+            o.fleet_payout_tzs,
+            o.escrow_status::text AS escrow_status,
+            o.dispute_reason,
+            o.payment_rail::text AS payment_rail,
+            o.payment_reference,
+            latest_payment.status AS payment_status,
+            latest_payment.amount_tzs AS payment_amount_tzs,
+            latest_payment.merchant_reference,
+            latest_payment.provider_reference,
+            latest_payment.paid_at,
+            o.created_at,
+            o.released_at
+        FROM orders o
+        INNER JOIN users buyer ON buyer.id = o.buyer_id
+        INNER JOIN supplier_profiles sp ON sp.id = o.seller_id
+        INNER JOIN users seller ON seller.id = sp.user_id
+        LEFT JOIN proforma_invoices pi ON pi.id = o.proforma_id
+        LEFT JOIN LATERAL (
+            SELECT
+                p.status,
+                p.amount_tzs,
+                p.merchant_reference,
+                p.provider_reference,
+                p.paid_at
+            FROM payments p
+            WHERE p.order_id = o.id
+            ORDER BY p.created_at DESC
+            LIMIT 1
+        ) latest_payment ON TRUE
+        WHERE o.escrow_status IN (?, ?, ?)
+        ORDER BY o.created_at DESC
+    `
+
+	if err := ctrl.DB.Raw(
+		query,
+		"held_in_escrow",
+		"disputed",
+		"released",
+	).Scan(&rows).Error; err != nil {
+		errorResponse(c, http.StatusInternalServerError, "Could not retrieve escrow queue")
+		return
+	}
+
+	successResponse(c, http.StatusOK, "Escrow queue retrieved successfully", gin.H{
+		"items": rows,
+	})
+}

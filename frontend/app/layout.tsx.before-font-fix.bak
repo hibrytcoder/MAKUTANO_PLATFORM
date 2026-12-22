@@ -1,0 +1,35 @@
+﻿import type { Metadata } from "next";
+import { Batica } from "next/font/google";
+import { ThemeProvider } from "next-themes";
+import { CartProvider } from "@/components/cart/CartProvider";
+import "./globals.css";
+
+const batica = Batica({
+  subsets: ["latin"],
+  variable: "--font-batica",
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: "SupplyGrid — Construction Materials & Freight Marketplace",
+};
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body className={`${batica.variable} font-sans antialiased bg-[#F8FAFC] text-[#0F172A] dark:bg-[#090D16] dark:text-[#F8FAFC] transition-colors duration-200`}>
+        <ThemeProvider
+          attribute="class"
+          defaultTheme="light"
+          enableSystem={false}
+        >
+          <CartProvider>{children}</CartProvider>
+        </ThemeProvider>
+      </body>
+    </html>
+  );
+}

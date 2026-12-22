@@ -1,0 +1,240 @@
+package services
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+
+	"makutano-sys/models"
+	"makutano-sys/repositories"
+)
+
+type PaymentService struct {
+	PaymentRepo *repositories.PaymentRepository
+	OrderRepo   *repositories.OrderRepository
+	Provider    PaymentProvider
+}
+
+func NewPaymentService(
+	paymentRepo *repositories.PaymentRepository,
+	orderRepo *repositories.OrderRepository,
+	provider PaymentProvider,
+) *PaymentService {
+	return &PaymentService{
+		PaymentRepo: paymentRepo,
+		OrderRepo:   orderRepo,
+		Provider:    provider,
+	}
+}
+
+func (s *PaymentService) InitiatePayment(
+	ctx context.Context,
+	buyerID uuid.UUID,
+	orderID uuid.UUID,
+) (*models.Payment, *ProviderPaymentResponse, error) {
+	if buyerID == uuid.Nil || orderID == uuid.Nil {
+		return nil, nil, errors.New("buyer ID and order ID are required")
+	}
+
+	if s.Provider == nil {
+		return nil, nil, errors.New("payment provider is not configured")
+	}
+
+	order, err := s.OrderRepo.FindByIDAndBuyer(orderID, buyerID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	if order.EscrowStatus != "awaiting_proforma" {
+		return nil, nil, errors.New("order is not awaiting payment")
+	}
+
+	if order.GrossAmount <= 0 {
+		return nil, nil, errors.New("order amount must be greater than zero")
+	}
+
+	if order.PaymentRail == nil {
+		return nil, nil, errors.New("unsupported payment rail")
+	}
+
+	paymentRail := strings.TrimSpace(*order.PaymentRail)
+
+	if paymentRail != "mobile_money" && paymentRail != "bank_transfer" {
+		return nil, nil, errors.New("unsupported payment rail")
+	}
+
+	providerCode := strings.TrimSpace(s.Provider.Code())
+	if len(providerCode) < 2 || len(providerCode) > 50 {
+		return nil, nil, errors.New("invalid payment provider code")
+	}
+
+	merchantReference := "PAY-" + uuid.NewString()
+	idempotencyKey := "PAYMENT-" + uuid.NewString()
+
+	now := time.Now().UTC()
+
+	payment := &models.Payment{
+		OrderID:           order.ID,
+		PaymentRail:       paymentRail,
+		ProviderCode:      providerCode,
+		MerchantReference: merchantReference,
+		IdempotencyKey:    idempotencyKey,
+		Amount:            order.GrossAmount,
+		Currency:          "TZS",
+		Status:            "pending",
+		CreatedAt:         now,
+		UpdatedAt:         now,
+	}
+
+	if err := s.PaymentRepo.Create(payment); err != nil {
+		return nil, nil, err
+	}
+
+	providerResponse, err := s.Provider.InitiatePayment(ctx, ProviderPaymentRequest{
+		MerchantReference: payment.MerchantReference,
+		IdempotencyKey:    payment.IdempotencyKey,
+		AmountTZS:         payment.Amount,
+		Currency:          payment.Currency,
+		PaymentRail:       paymentRail,
+	})
+
+	if err != nil {
+		payment.Status = "failed"
+		payment.FailureCode = stringPointer("provider_initiation_failed")
+		payment.FailureMessage = stringPointer(err.Error())
+		payment.UpdatedAt = time.Now().UTC()
+
+		if updateErr := s.PaymentRepo.Update(payment); updateErr != nil {
+			return payment, nil, fmt.Errorf(
+				"payment initiation failed: %v; recording failure also failed: %w",
+				err,
+				updateErr,
+			)
+		}
+
+		return payment, nil, fmt.Errorf("payment initiation failed: %w", err)
+	}
+
+	if providerResponse == nil ||
+		strings.TrimSpace(providerResponse.ProviderReference) == "" {
+		payment.Status = "failed"
+		payment.FailureCode = stringPointer("invalid_provider_response")
+		payment.FailureMessage = stringPointer("Payment provider returned an invalid response")
+		payment.UpdatedAt = time.Now().UTC()
+
+		if updateErr := s.PaymentRepo.Update(payment); updateErr != nil {
+			return payment, nil, fmt.Errorf(
+				"payment provider returned an invalid response; recording failure failed: %w",
+				updateErr,
+			)
+		}
+
+		return payment, nil, errors.New("payment provider returned an invalid response")
+	}
+
+	providerReference := strings.TrimSpace(providerResponse.ProviderReference)
+	payment.ProviderReference = &providerReference
+	payment.Status = "processing"
+	payment.UpdatedAt = time.Now().UTC()
+
+	if err := s.PaymentRepo.Update(payment); err != nil {
+		return payment, providerResponse, err
+	}
+
+	return payment, providerResponse, nil
+}
+
+func (s *PaymentService) confirmVerifiedPayment(
+	paymentID uuid.UUID,
+	verified *VerifiedPayment,
+) error {
+	if verified == nil {
+		return errors.New("valid payment confirmation is required")
+	}
+
+	if strings.TrimSpace(verified.Status) != "succeeded" {
+		return errors.New("provider has not confirmed successful payment")
+	}
+
+	if strings.TrimSpace(verified.MerchantReference) == "" ||
+		strings.TrimSpace(verified.ProviderReference) == "" {
+		return errors.New("valid payment confirmation is required")
+	}
+
+	payment, err := s.PaymentRepo.FindByID(paymentID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errors.New("payment not found")
+		}
+		return err
+	}
+
+	if payment.MerchantReference != verified.MerchantReference {
+		return errors.New("payment merchant reference does not match")
+	}
+
+	if payment.ProviderCode != strings.TrimSpace(s.Provider.Code()) {
+		return errors.New("payment provider does not match")
+	}
+
+	return s.PaymentRepo.ConfirmSuccessfulPayment(
+		payment.ID,
+		verified.ProviderReference,
+		verified.ProviderEventID,
+		verified.AmountTZS,
+		verified.Currency,
+	)
+}
+
+func stringPointer(value string) *string {
+	return &value
+}
+
+func (s *PaymentService) ProcessWebhook(
+	ctx context.Context,
+	payload []byte,
+	headers http.Header,
+) error {
+	if s.Provider == nil {
+		return errors.New("payment provider is not configured")
+	}
+
+	verified, err := s.Provider.VerifyWebhook(ctx, payload, headers)
+	if err != nil {
+		return fmt.Errorf("provider webhook verification failed: %w", err)
+	}
+
+	if verified == nil {
+		return errors.New("valid payment confirmation is required")
+	}
+
+	if strings.TrimSpace(verified.Status) != "succeeded" {
+		return errors.New("provider has not confirmed successful payment")
+	}
+
+	if strings.TrimSpace(verified.MerchantReference) == "" {
+		return errors.New("payment attempt not found")
+	}
+
+	payment, err := s.PaymentRepo.FindByMerchantReference(
+		verified.MerchantReference,
+	)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errors.New("payment attempt not found")
+		}
+		return err
+	}
+
+	if payment.ProviderCode != strings.TrimSpace(s.Provider.Code()) {
+		return errors.New("payment provider does not match")
+	}
+
+	return s.confirmVerifiedPayment(payment.ID, verified)
+}

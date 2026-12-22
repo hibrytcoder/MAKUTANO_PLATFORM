@@ -1,0 +1,1 @@
+DROP TABLE IF EXISTS proof_of_delivery;

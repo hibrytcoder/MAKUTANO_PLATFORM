@@ -1,0 +1,1224 @@
+﻿"use client";
+
+import React, { useState, useEffect } from "react";
+import {
+  Building2,
+  ArrowUpRight,
+  BadgeCheck,
+  Home,
+  ShieldCheck,
+  LayoutGrid,
+  Truck,
+  Headset,
+  Camera,
+  Search,
+  Quote,
+  ArrowRight,
+  Tag,
+  ChevronLeft,
+  ChevronRight,
+  Megaphone,
+  FileText,
+  X,
+} from "lucide-react";
+import { MarketplaceHeader } from "@/components/layout/MarketplaceHeader";
+
+interface CategoryItem {
+  id: string;
+  image: string;
+  alt: string;
+  eyebrow: string;
+  title: string;
+  description: string;
+  cta: string;
+}
+
+
+interface ApiEnvelope<T> {
+  success: boolean;
+  data: T;
+  message?: string;
+}
+
+interface ProductImage {
+  image_url: string;
+  is_primary: boolean;
+}
+
+interface Product {
+  id: string;
+  name: string;
+  description?: string | null;
+  category: string;
+  subcategory?: string;
+  unit: string;
+  retail_price_tzs: number;
+  b2b_price_tzs: number;
+  b2b_moq: number;
+  stock_count: number;
+  depot_location: string;
+  rating?: number;
+  review_count?: number;
+  images?: ProductImage[] | null;
+}
+
+interface TransportService {
+  id: string;
+  title: string;
+  vehicle_type: string;
+  capacity_tons: number;
+  origin_region: string;
+  destination_region: string;
+  corridor_label: string;
+  estimated_transit: string;
+  rate_tzs: number;
+  image_url?: string | null;
+  description?: string;
+  is_available: boolean;
+  status: string;
+}
+
+const formatTZS = (amount: number) =>
+  `TZS ${new Intl.NumberFormat("en-TZ").format(amount)}`;
+const INITIAL_CATEGORIES: CategoryItem[] = [
+  {
+    id: "construction",
+    image: "/images/image_2.png",
+    alt: "Cement, Aggregates & Blocks",
+    eyebrow: "Construction Materials",
+    title: "Cement, Aggregates & Blocks",
+    description:
+      "Portland cement 42.5R, crushed granite, washed sand, and masonry blocks.",
+    cta: "Explore Materials",
+  },
+  {
+    id: "supplies",
+    image: "/images/image_3.png",
+    alt: "Electrical, Plumbing & Hardware",
+    eyebrow: "Building Supplies",
+    title: "Electrical, Plumbing & Hardware",
+    description:
+      "Copper cables, PVC conduits, brass valves, coatings, and site tools.",
+    cta: "Explore Supplies",
+  },
+  {
+    id: "suppliers",
+    image: "/images/image_4.png",
+    alt: "Vetted Mills & Direct Stockists",
+    eyebrow: "Trusted Suppliers",
+    title: "Vetted Mills & Direct Stockists",
+    description:
+      "Verified steel mills, roofing fabricators, and licensed regional depots.",
+    cta: "View Trusted Suppliers",
+  },
+  {
+    id: "wholesale",
+    image: "/images/image_5.png",
+    alt: "Bulk Trade & Retail Pallets",
+    eyebrow: "Wholesale Goods",
+    title: "Bulk Trade & Retail Pallets",
+    description:
+      "Commercial hardware, fasteners, packaging, and general trade stock.",
+    cta: "Explore Wholesale",
+  },
+];
+
+export default function HomePage() {
+  const [query, setQuery] = useState("");
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [transportServices, setTransportServices] = useState<TransportService[]>([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [transportLoading, setTransportLoading] = useState(true);
+  const [productsError, setProductsError] = useState<string | null>(null);
+  const [transportError, setTransportError] = useState<string | null>(null);
+  const [categories, setCategories] =
+    useState<CategoryItem[]>(INITIAL_CATEGORIES);
+
+  // RFQ Modal state
+  const [isRfqOpen, setIsRfqOpen] = useState(false);
+  const [rfqScope, setRfqScope] = useState("");
+  const [rfqSubmitted, setRfqSubmitted] = useState(false);
+
+  const handleSearch = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setFeedback("Enter a material, supplier, or freight route to search.");
+      return;
+    }
+    setFeedback(
+      `Searching Makutanoni catalog & freight lanes for "${trimmed}"...`
+    );
+  };
+
+  const handleCarouselNext = () => {
+    setCategories((prev) => {
+      if (prev.length <= 1) return prev;
+      const [first, ...rest] = prev;
+      return [...rest, first];
+    });
+  };
+
+  const handleCarouselPrev = () => {
+    setCategories((prev) => {
+      if (prev.length <= 1) return prev;
+      const last = prev[prev.length - 1];
+      return [last, ...prev.slice(0, -1)];
+    });
+  };
+
+  const openRfqModal = () => {
+    setRfqSubmitted(false);
+    setIsRfqOpen(true);
+  };
+
+  const closeRfqModal = () => {
+    setIsRfqOpen(false);
+    setRfqSubmitted(false);
+  };
+
+  const handleRfqSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!rfqScope.trim()) return;
+    setRfqSubmitted(true);
+    setRfqScope("");
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && isRfqOpen) {
+        closeRfqModal();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isRfqOpen]);
+
+  return (
+    <div className="min-h-screen flex flex-col relative overflow-x-hidden bg-gradient-to-br from-ambient-yellow/20 via-ambient-blue/15 to-ambient-pink/20">
+
+
+      {/* markethadere */}
+
+      <MarketplaceHeader/>
+      {/* Ambient blur gradient orbs */}
+
+
+       <div className="h-32" aria-hidden="true" />
+
+
+
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 -left-20 w-96 h-96 scale-150 rounded-full bg-gradient-to-br from-ambient-yellow/45 via-ambient-pink/25 to-transparent blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-12 right-0 w-96 h-96 scale-150 rounded-full bg-gradient-to-bl from-ambient-blue/45 via-ambient-pink/30 to-transparent blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-1/3 w-96 h-96 scale-150 rounded-full bg-gradient-to-tr from-ambient-pink/30 via-ambient-blue/30 to-ambient-yellow/25 blur-3xl"
+      />
+
+      {/* Top Navigation */}
+      <header className="relative z-10 w-full max-w-7xl mx-auto px-gutter-lg md:px-page-margin 
+      py-gutter-lg flex items-center justify-between gap-gutter-md">
+        
+
+        <nav
+          aria-label="Service Navigation"
+          className="hidden lg:flex pl-2.5 items-center gap-gutter-xl"
+        >
+          <a
+            href="#discovery"
+            className="font-body text-body-sm text-light-on-surface hover:text-light-primary transition-colors duration-150"
+          >
+            Construction Materials
+          </a>
+          <a
+            href="#discovery"
+            className="font-body text-body-sm text-light-on-surface-variant hover:text-light-primary transition-colors duration-150"
+          >
+            Building Materials
+          </a>
+          <a
+            href="#transport"
+            className="font-body text-body-sm text-light-on-surface-variant hover:text-light-primary transition-colors duration-150"
+          >
+            Transport Services
+          </a>
+          <a
+            href="#discovery"
+            className="font-body text-body-sm text-light-on-surface-variant hover:text-light-primary transition-colors duration-150"
+          >
+            Wholesale &amp; General Goods
+          </a>
+        </nav>
+
+        <button
+          type="button"
+          onClick={openRfqModal}
+          className="inline-flex items-center gap-gutter-sm bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant pl-gutter-md pr-gutter-xs py-gutter-xs rounded-full font-body transition-colors duration-150 hover:bg-light-surface-container-high focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"
+        >
+          <span className="text-body-sm">Post RFQ</span>
+          <span
+            className="w-7 h-7 rounded-full bg-volt-lime text-on-volt-lime inline-flex items-center justify-center"
+            aria-hidden="true"
+          >
+            <ArrowUpRight className="w-4 h-4" />
+          </span>
+        </button>
+      </header>
+
+      <main id="top" className="relative z-10 flex-1 flex flex-col gap-section">
+        {/* Hero Section with Floating Left Icon Rail & Search */}
+        <section className="w-full max-w-7xl mx-auto px-gutter-lg md:px-page-margin pt-gutter-sm pb-gutter-md">
+          <div className="grid grid-cols-1 lg:grid-cols-12 items-center gap-gutter-xl">
+            <div className="lg:col-span-6 flex items-center gap-gutter-lg">
+              <aside
+                aria-label="Quick sections"
+                className="hidden sm:flex flex-col items-center gap-gutter-sm bg-light-surface-container-lowest rounded-full p-gutter-xs shadow-sm border border-light-outline-variant/50 shrink-0"
+              >
+                <a
+                  href="#top"
+                  aria-label="Search Marketplace"
+                  className="w-9 h-9 rounded-full bg-obsidian-panel text-on-obsidian-panel inline-flex items-center justify-center transition-transform duration-150 hover:scale-105"
+                >
+                  <Home className="w-4 h-4" aria-hidden="true" />
+                </a>
+                <a
+                  href="#trust"
+                  aria-label="Verified Trust"
+                  className="w-9 h-9 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-high inline-flex items-center justify-center transition-colors duration-150"
+                >
+                  <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                </a>
+                <a
+                  href="#discovery"
+                  aria-label="Categories"
+                  className="w-9 h-9 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-high inline-flex items-center justify-center transition-colors duration-150"
+                >
+                  <LayoutGrid className="w-4 h-4" aria-hidden="true" />
+                </a>
+                <a
+                  href="#transport"
+                  aria-label="Freight Services"
+                  className="w-9 h-9 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-high inline-flex items-center justify-center transition-colors duration-150"
+                >
+                  <Truck className="w-4 h-4" aria-hidden="true" />
+                </a>
+                <a
+                  href="#footer"
+                  aria-label="Support"
+                  className="w-9 h-9 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-high inline-flex items-center justify-center transition-colors duration-150"
+                >
+                  <Headset className="w-4 h-4" aria-hidden="true" />
+                </a>
+              </aside>
+
+              <div className="flex flex-col items-start gap-gutter-md w-full">
+                
+
+                <h1 className="font-display text-display-lg-mobile md:text-display-lg text-light-on-surface text-balance">
+                  Source materials.{" "}
+                  <span className="text-light-primary-container">
+                    Book freight.
+                  </span>{" "}
+                  Track every delivery.
+                </h1>
+
+                <form
+                  id="hero-search-form"
+                  onSubmit={handleSearch}
+                  className="w-full max-w-xl bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-gutter-sm shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center gap-gutter-sm"
+                >
+                  <div className="flex-1 flex flex-col gap-gutter-xs px-gutter-sm">
+                    <input
+                      id="hero-search-input"
+                      type="search"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      placeholder="What are you searching for?"
+                      className="w-full border-0 bg-transparent p-0 font-body text-body-sm text-light-on-surface placeholder:text-light-outline focus:outline-none focus:ring-0"
+                    />
+                    <button
+                      type="button"
+                      className="w-fit inline-flex items-center gap-gutter-xs rounded-full bg-light-surface-container px-gutter-sm py-gutter-xs text-light-on-surface-variant hover:bg-light-surface-container-high transition-colors duration-150"
+                    >
+                      <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span className="font-label text-label-sm">
+                        Search with image
+                      </span>
+                    </button>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="inline-flex items-center justify-center gap-gutter-sm bg-volt-lime text-on-volt-lime pl-gutter-lg pr-gutter-xs py-gutter-xs rounded-full font-label transition-transform duration-150 hover:scale-[1.02] focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary shrink-0"
+                  >
+                    <span className="text-label-lg">Search</span>
+                    <span
+                      className="w-8 h-8 rounded-full bg-obsidian-panel text-on-obsidian-panel inline-flex items-center justify-center"
+                      aria-hidden="true"
+                    >
+                      <Search className="w-4 h-4" />
+                    </span>
+                  </button>
+                </form>
+
+                {feedback && (
+                  <p
+                    id="search-feedback"
+                    className="font-body text-body-sm text-light-primary"
+                  >
+                    {feedback}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="lg:col-span-6 relative flex items-center justify-center">
+              <div className="relative w-full overflow-hidden">
+                <img
+                  src="/hero-image.png"
+                  alt="Makutanoni materials sourcing and freight delivery"
+                  className="w-full h-auto object-cover hero-radial-mask"
+                />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Center Dark Card (Trust Pillars) */}
+        <section
+          id="trust"
+          className="w-full max-w-7xl mx-auto px-gutter-lg md:px-page-margin"
+        >
+          <div className="relative overflow-hidden bg-obsidian-panel text-on-obsidian-panel rounded-xl p-gutter-xl md:p-section flex flex-col gap-gutter-xl">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -left-16 -top-12 w-96 h-96 scale-125 rounded-full bg-gradient-to-tr from-light-primary/65 via-ambient-blue/40 to-transparent blur-3xl"
+            />
+
+            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+              {/* Portrait with Blue Back Gradient */}
+              <div className="lg:col-span-3 flex justify-center lg:justify-start">
+                <div className="w-56 h-72 rounded-xl overflow-hidden bg-gradient-to-t from-light-primary/50 via-obsidian-footer to-light-primary-container/40 p-gutter-xs shadow-md">
+                  <img
+                    src="/images/image_1.png"
+                    alt="Daniel K., Site Contractor"
+                    className="w-full h-full object-cover rounded-lg"
+                  />
+                </div>
+              </div>
+
+              {/* Editorial Quote */}
+              <div className="lg:col-span-5 flex flex-col gap-gutter-md">
+                <Quote
+                  className="w-9 h-9 text-volt-lime fill-volt-lime"
+                  aria-hidden="true"
+                />
+                <blockquote className="font-headline text-2xl font-semibold leading-8 text-on-obsidian-panel text-pretty">
+                  Makutanoni delivers more than materials â€” it delivers verified
+                  trust from quote to proof of delivery.
+                </blockquote>
+                <div className="flex flex-col gap-gutter-xs">
+                  <span className="font-body text-body-md text-on-obsidian-panel">
+                    â€” Daniel K.
+                  </span>
+                  <span className="font-body text-body-sm text-slate-300">
+                    Site Contractor
+                  </span>
+                </div>
+              </div>
+
+              {/* Action Card */}
+              <div className="lg:col-span-4">
+                <article className="bg-obsidian-footer text-on-obsidian-footer rounded-xl p-gutter-xl border border-light-primary/50 flex flex-col gap-gutter-lg">
+                  <header className="flex flex-col gap-gutter-sm">
+                    <h2 className="font-headline text-headline-sm text-on-obsidian-footer text-balance">
+                      Ready to source with confidence?
+                    </h2>
+                    <p className="font-body text-body-sm text-slate-300 text-pretty">
+                      Compare itemized quotes and freight bids, with milestone
+                      payments released on Proof of Delivery.
+                    </p>
+                  </header>
+                  <footer>
+                    <button
+                      type="button"
+                      onClick={openRfqModal}
+                      className="inline-flex items-center gap-gutter-md bg-volt-lime text-on-volt-lime pl-gutter-lg pr-gutter-xs py-gutter-xs rounded-full font-label transition-transform duration-150 hover:scale-[1.02] focus-visible:outline focus-visible:outline-2 focus-visible:outline-volt-lime"
+                    >
+                      <span className="text-label-lg">Post an RFQ</span>
+                      <span
+                        className="w-8 h-8 rounded-full bg-obsidian-panel text-on-obsidian-panel inline-flex items-center justify-center"
+                        aria-hidden="true"
+                      >
+                        <ArrowRight className="w-4 h-4" />
+                      </span>
+                    </button>
+                  </footer>
+                </article>
+              </div>
+            </div>
+
+            {/* 3 Trust Pillars */}
+            <div className="relative z-10 pt-gutter-xl border-t border-slate-700/40 grid grid-cols-1 md:grid-cols-3 gap-gutter-lg md:gap-0 md:divide-x md:divide-slate-700/40">
+              <div className="flex flex-col gap-gutter-sm md:pr-gutter-xl">
+                <BadgeCheck
+                  className="w-6 h-6 text-volt-lime"
+                  aria-hidden="true"
+                />
+                <h3 className="font-headline text-title-md text-on-obsidian-panel">
+                  Verified Suppliers
+                </h3>
+                <p className="font-body text-body-sm text-slate-300 text-pretty">
+                  Licensed manufacturers, hardware depots, and wholesale
+                  stockists vetted with active trade credentials.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-gutter-sm md:px-gutter-xl">
+                <ShieldCheck
+                  className="w-6 h-6 text-volt-lime"
+                  aria-hidden="true"
+                />
+                <h3 className="font-headline text-title-md text-on-obsidian-panel">
+                  Order &amp; Split-Payment Protection
+                </h3>
+                <p className="font-body text-body-sm text-slate-300 text-pretty">
+                  Documented goods and freight milestone payments released upon
+                  time-stamped Proof of Delivery.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-gutter-sm md:pl-gutter-xl">
+                <Tag className="w-6 h-6 text-volt-lime" aria-hidden="true" />
+                <h3 className="font-headline text-title-md text-on-obsidian-panel">
+                  Retail &amp; Wholesale Pricing
+                </h3>
+                <p className="font-body text-body-sm text-slate-300 text-pretty">
+                  Buy single units at transparent retail rates or request
+                  itemized bulk quotes with freight bids.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Discovery: Browse Categories & Freight Services */}
+        <section
+          id="discovery"
+          className="w-full max-w-7xl mx-auto px-gutter-lg md:px-page-margin flex flex-col gap-gutter-xl"
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+            {/* Left Section Header & Controls */}
+            <div className="lg:col-span-3 flex flex-col justify-between gap-gutter-xl h-full">
+              <div className="flex flex-col gap-gutter-md">
+                <span className="font-label text-label-lg text-light-primary">
+                  Explore Makutanoni
+                </span>
+                <h2 className="font-headline text-2xl font-semibold leading-8 text-light-on-surface text-balance">
+                  Browse Categories &amp; Freight Services
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
+                  Direct sourcing for contractors, developers, retailers,
+                  businesses, and households.
+                </p>
+                <div
+                  className="w-8 h-1 rounded-full bg-periwinkle-accent"
+                  aria-hidden="true"
+                />
+              </div>
+
+              <div className="flex items-center gap-gutter-md">
+                <button
+                  id="carousel-prev"
+                  type="button"
+                  onClick={handleCarouselPrev}
+                  aria-label="Previous category"
+                  className="w-11 h-11 rounded-full bg-light-surface-container-lowest text-light-on-surface inline-flex items-center justify-center shadow-sm border border-light-outline-variant transition-colors duration-150 hover:bg-light-surface-container-high focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"
+                >
+                  <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+                </button>
+
+                <button
+                  id="carousel-next"
+                  type="button"
+                  onClick={handleCarouselNext}
+                  aria-label="Next category"
+                  className="w-11 h-11 rounded-full bg-obsidian-panel text-on-obsidian-panel inline-flex items-center justify-center shadow-sm transition-transform duration-150 hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"
+                >
+                  <ChevronRight className="w-5 h-5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            {/* 4-Column Category Cards */}
+            <div
+              id="category-grid"
+              className="lg:col-span-9 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-gutter-md items-stretch"
+            >
+              {categories.map((cat) => (
+                <a
+                  key={cat.id}
+                  href="#transport"
+                  className="h-full bg-light-surface-container-high rounded-lg p-gutter-md flex flex-col 
+                  justify-between gap-gutter-md transition-transform duration-150 hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"
+                >
+                  <div className="flex flex-col gap-gutter-md">
+                    <div className="w-full h-36 bg-light-surface-container-lowest rounded-md overflow-hidden">
+                      <img
+                        src={cat.image}
+                        alt={cat.alt}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-gutter-xs">
+                      <span className="font-label text-label-sm text-light-primary">
+                        {cat.eyebrow}
+                      </span>
+                      <h3 className="font-headline text-title-md text-light-on-surface">
+                        {cat.title}
+                      </h3>
+                      <p className="font-body text-body-sm text-light-on-surface-variant text-pretty">
+                        {cat.description}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-gutter-sm pt-gutter-xs">
+                    <span className="font-body text-body-sm text-light-on-surface">
+                      {cat.cta}
+                    </span>
+                    <span
+                      className="w-8 h-8 rounded-full bg-volt-lime text-on-volt-lime inline-flex items-center justify-center shrink-0"
+                      aria-hidden="true"
+                    >
+                      <ArrowRight className="w-4 h-4" />
+                    </span>
+                  </div>
+                </a>
+              ))}
+            </div>
+          </div>
+
+          {/* Transport Services Featured Card */}
+          <article
+            id="transport"
+            className="bg-light-surface-container-high rounded-xl p-gutter-lg md:p-gutter-xl grid grid-cols-1 md:grid-cols-12 gap-gutter-xl items-center"
+          >
+            <div className="md:col-span-5 h-56 md:h-64 rounded-lg overflow-hidden bg-light-surface-container-lowest">
+              <img
+                src="/images/image_6.png"
+                alt="Flatbed freight truck carrying construction materials"
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div className="md:col-span-7 flex flex-col items-start gap-gutter-md">
+              <span className="font-label text-label-lg text-light-primary">
+                Transport Services
+              </span>
+              <h3 className="font-headline text-2xl font-semibold leading-8 text-light-on-surface">
+                Route-Based Freight Bidding &amp; POD
+              </h3>
+              <p className="font-body text-body-md text-light-on-surface-variant max-w-prose text-pretty">
+                Compare carrier bids by truck load capacity, track trips live
+                via GPS, and release split payments after time-stamped Proof of
+                Delivery.
+              </p>
+              <button
+                type="button"
+                onClick={openRfqModal}
+                className="inline-flex items-center gap-gutter-md bg-volt-lime text-on-volt-lime pl-gutter-lg pr-gutter-xs py-gutter-xs rounded-full font-label transition-transform duration-150 hover:scale-[1.02] focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"
+              >
+                <span className="text-label-lg">Request Freight Bids</span>
+                <span
+                  className="w-9 h-9 rounded-full bg-obsidian-panel text-on-obsidian-panel inline-flex items-center justify-center"
+                  aria-hidden="true"
+                >
+                  <Truck className="w-4 h-4" />
+                </span>
+              </button>
+            </div>
+          </article>
+        </section>
+
+        {/* Live Products */}
+        <section
+          id="products"
+          className="w-full max-w-7xl mx-auto px-gutter-lg md:px-page-margin flex flex-col gap-gutter-lg"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md">
+            <div className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-lg text-light-primary">
+                Makutanoni Marketplace
+              </span>
+              <h2 className="font-headline text-2xl font-semibold text-light-on-surface">
+                Available Products
+              </h2>
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                Browse products currently active in our supplier marketplace.
+              </p>
+            </div>
+            <a
+              href="/products"
+              className="font-label text-label-md text-light-primary hover:underline"
+            >
+              Explore marketplace <ArrowUpRight className="inline w-4 h-4" />
+            </a>
+          </div>
+
+          {productsLoading ? (
+            <p className="py-gutter-xl text-center text-light-on-surface-variant">
+              Loading available products...
+            </p>
+          ) : productsError ? (
+            <p className="py-gutter-xl text-center text-red-600">
+              Products could not be loaded: {productsError}
+            </p>
+          ) : products.length === 0 ? (
+            <p className="py-gutter-xl text-center text-light-on-surface-variant">
+              No active products are currently available.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-md">
+              {products.map((product) => {
+                const primaryImage =
+                  product.images?.find((image) => image.is_primary)?.image_url ||
+                  product.images?.[0]?.image_url ||
+                  "/images/image_2.png";
+
+                return (
+                  <article
+                    key={product.id}
+                    className="overflow-hidden rounded-xl border border-light-outline-variant bg-light-surface-container-lowest flex flex-col transition-transform duration-150 hover:-translate-y-1"
+                  >
+                    <a
+                      href={`/products/${product.id}`}
+                      className="block h-44 bg-light-surface-container-high overflow-hidden"
+                    >
+                      <img
+                        src={primaryImage}
+                        alt={product.name}
+                        className="w-full h-full object-cover"
+                      />
+                    </a>
+
+                    <div className="p-gutter-md flex flex-col flex-1 gap-gutter-sm">
+                      <span className="font-label text-label-sm text-light-primary">
+                        {product.category.replaceAll("_", " ")}
+                      </span>
+
+                      <h3 className="font-headline text-title-md text-light-on-surface">
+                        {product.name}
+                      </h3>
+
+                      <p className="font-body text-body-sm text-light-on-surface-variant">
+                        {product.description || "Available from a Makutanoni supplier."}
+                      </p>
+
+                      <div className="mt-auto pt-gutter-sm">
+                        <p className="font-headline text-title-md text-light-on-surface">
+                          {formatTZS(product.retail_price_tzs)}
+                          <span className="font-body text-body-sm text-light-on-surface-variant">
+                            {" "}/ {product.unit}
+                          </span>
+                        </p>
+                        <p className="font-body text-body-sm text-light-on-surface-variant mt-1">
+                          Stock: {product.stock_count}
+                        </p>
+                        <p className="font-body text-body-sm text-light-on-surface-variant">
+                          {product.depot_location}
+                        </p>
+                      </div>
+
+                      <a
+                        href={`/products/${product.id}`}
+                        className="mt-gutter-sm inline-flex items-center justify-center gap-2 rounded-full bg-volt-lime text-on-volt-lime px-gutter-md py-gutter-sm font-label text-label-md hover:opacity-90"
+                      >
+                        View Product <ArrowRight className="w-4 h-4" />
+                      </a>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Live Transport Services */}
+        <section
+          id="available-transport"
+          className="w-full max-w-7xl mx-auto px-gutter-lg md:px-page-margin flex flex-col gap-gutter-lg"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-gutter-md">
+            <div className="flex flex-col gap-gutter-xs">
+              <span className="font-label text-label-lg text-light-primary">
+                Freight Marketplace
+              </span>
+              <h2 className="font-headline text-2xl font-semibold text-light-on-surface">
+                Available Transport Services
+              </h2>
+              <p className="font-body text-body-sm text-light-on-surface-variant">
+                Explore transport services published by transport operators.
+              </p>
+            </div>
+            <a
+              href="/transport-services"
+              className="font-label text-label-md text-light-primary hover:underline"
+            >
+              View all services <ArrowUpRight className="inline w-4 h-4" />
+            </a>
+          </div>
+
+          {transportLoading ? (
+            <p className="py-gutter-xl text-center text-light-on-surface-variant">
+              Loading available transport services...
+            </p>
+          ) : transportError ? (
+            <p className="py-gutter-xl text-center text-red-600">
+              Transport services could not be loaded: {transportError}
+            </p>
+          ) : transportServices.length === 0 ? (
+            <p className="py-gutter-xl text-center text-light-on-surface-variant">
+              No published transport services are currently available.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
+              {transportServices.map((service) => (
+                <article
+                  key={service.id}
+                  className="overflow-hidden rounded-xl border border-light-outline-variant bg-light-surface-container-lowest flex flex-col"
+                >
+                  <div className="h-44 bg-light-surface-container-high overflow-hidden">
+                    <img
+                      src={service.image_url || "/images/image_6.png"}
+                      alt={service.title}
+                      className="w-full h-full object-cover"
+                    />
+                  </div>
+
+                  <div className="p-gutter-lg flex flex-col flex-1 gap-gutter-sm">
+                    <span className="font-label text-label-sm text-light-primary">
+                      {service.vehicle_type}
+                    </span>
+
+                    <h3 className="font-headline text-title-md text-light-on-surface">
+                      {service.title}
+                    </h3>
+
+                    <p className="font-body text-body-sm text-light-on-surface-variant">
+                      {service.corridor_label ||
+                        `${service.origin_region} - ${service.destination_region}`}
+                    </p>
+
+                    <div className="grid grid-cols-2 gap-gutter-sm py-gutter-sm">
+                      <div>
+                        <p className="font-body text-body-sm text-light-on-surface-variant">
+                          Capacity
+                        </p>
+                        <p className="font-label text-label-lg text-light-on-surface">
+                          {service.capacity_tons} tons
+                        </p>
+                      </div>
+                      <div>
+                        <p className="font-body text-body-sm text-light-on-surface-variant">
+                          Transit estimate
+                        </p>
+                        <p className="font-label text-label-lg text-light-on-surface">
+                          {service.estimated_transit || "Not specified"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-auto border-t border-light-outline-variant pt-gutter-md">
+                      <p className="font-headline text-title-md text-light-on-surface">
+                        {formatTZS(service.rate_tzs)}
+                      </p>
+                      <a
+                        href="/transport-services"
+                        className="mt-gutter-md inline-flex w-full items-center justify-center gap-2 rounded-full bg-volt-lime text-on-volt-lime px-gutter-md py-gutter-sm font-label text-label-md hover:opacity-90"
+                      >
+                        View Transport Services
+                        <ArrowRight className="w-4 h-4" />
+                      </a>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+        {/* Trade Expo Promotional Banner */}
+        <section className="w-full max-w-7xl mx-auto px-gutter-lg md:px-page-margin">
+          <div className="bg-gradient-to-r from-light-primary-container to-light-primary text-light-on-primary rounded-xl px-gutter-xl py-gutter-xl shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-lg">
+            <div className="flex flex-col gap-gutter-sm max-w-2xl">
+              <span className="w-fit inline-flex items-center gap-gutter-xs rounded-full bg-volt-lime text-on-volt-lime px-gutter-md py-gutter-xs">
+                <Megaphone className="w-4 h-4" aria-hidden="true" />
+                <span className="font-label text-label-sm">
+                  Sponsored Ad â€¢ Featured Partner
+                </span>
+              </span>
+              <h2 className="font-headline text-2xl font-semibold leading-8 text-light-on-primary text-balance">
+                Makutanoni Trade Expo â€” Up to 15% Off Bulk Materials &amp;
+                Freight
+              </h2>
+              <p className="font-body text-body-sm text-light-on-primary-container text-pretty">
+                Lock in verified mill rates on cement, rebar, electrical bundles
+                &amp; 30T corridor haulage with Escrow &amp; POD.
+              </p>
+            </div>
+
+            <div className="flex flex-col items-start lg:items-end gap-gutter-xs shrink-0">
+              <button
+                type="button"
+                onClick={openRfqModal}
+                className="inline-flex items-center gap-gutter-md bg-volt-lime text-on-volt-lime pl-gutter-lg pr-gutter-xs py-gutter-xs rounded-full font-label transition-transform duration-150 hover:scale-[1.02] focus-visible:outline focus-visible:outline-2 focus-visible:outline-volt-lime"
+              >
+                <span className="text-label-lg">Claim Trade Offer</span>
+                <span
+                  className="w-8 h-8 rounded-full bg-obsidian-panel text-on-obsidian-panel inline-flex items-center justify-center"
+                  aria-hidden="true"
+                >
+                  <ArrowRight className="w-4 h-4" />
+                </span>
+              </button>
+              <span className="font-body text-body-sm text-light-on-primary-container">
+                Limited-Time Platform Promo
+              </span>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* Dark Obsidian Footer */}
+      <footer
+        id="footer"
+        className="relative z-10 mt-section bg-obsidian-footer text-on-obsidian-footer"
+      >
+        <div className="w-full max-w-7xl mx-auto px-gutter-lg md:px-page-margin py-section">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-gutter-xl">
+            {/* Brand */}
+            <div className="flex flex-col gap-gutter-md">
+              <a
+                href="#top"
+                className="inline-flex items-center gap-gutter-sm text-on-obsidian-footer"
+              >
+                <span className="w-9 h-9 rounded-lg bg-light-primary-container text-light-on-primary inline-flex items-center justify-center shrink-0">
+                  <Building2 className="w-5 h-5" aria-hidden="true" />
+                </span>
+                <span className="font-headline text-title-md text-on-obsidian-footer">
+                  Makutanoni
+                </span>
+              </a>
+              <p className="font-body text-body-sm text-slate-300 text-pretty">
+                Connecting contractors, developers, retailers, businesses, and
+                households with verified suppliers and transporters â€” from quote
+                to proof of delivery.
+              </p>
+            </div>
+
+            {/* Marketplace */}
+            <div className="flex flex-col gap-gutter-md">
+              <h2 className="font-headline text-title-md text-on-obsidian-footer">
+                Marketplace
+              </h2>
+              <ul className="flex flex-col gap-gutter-sm">
+                <li>
+                  <a
+                    href="#discovery"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Construction Materials
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#discovery"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Building Supplies
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#discovery"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Steel, Cement &amp; Aggregates
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#discovery"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Electrical &amp; Plumbing
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#discovery"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Wholesale &amp; General Goods
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            {/* For Buyers */}
+            <div className="flex flex-col gap-gutter-md">
+              <h2 className="font-headline text-title-md text-on-obsidian-footer">
+                For Buyers
+              </h2>
+              <ul className="flex flex-col gap-gutter-sm">
+                <li>
+                  <button
+                    type="button"
+                    onClick={openRfqModal}
+                    className="text-left font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Post an RFQ / BOQ
+                  </button>
+                </li>
+                <li>
+                  <a
+                    href="#discovery"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Browse Trusted Suppliers
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#transport"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Book Transport Services
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#trust"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Split-Payment &amp; Order Protection
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#transport"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Track Deliveries &amp; Proof of Delivery
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            {/* Suppliers & Fleet */}
+            <div className="flex flex-col gap-gutter-md">
+              <h2 className="font-headline text-title-md text-on-obsidian-footer">
+                Suppliers &amp; Fleet
+              </h2>
+              <ul className="flex flex-col gap-gutter-sm">
+                <li>
+                  <a
+                    href="#trust"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Become a Verified Supplier
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#transport"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Register as a Transporter
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#transport"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Manage Quotes &amp; Freight Bids
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#trust"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Verification &amp; Compliance Standards
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            {/* Support & Company */}
+            <div className="flex flex-col gap-gutter-md">
+              <h2 className="font-headline text-title-md text-on-obsidian-footer">
+                Support &amp; Company
+              </h2>
+              <ul className="flex flex-col gap-gutter-sm">
+                <li>
+                  <a
+                    href="#trust"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    How It Works
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#footer"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Help Center &amp; Dispute Resolution
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#footer"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Contact Support (Dar es Salaam, Tanzania)
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="#footer"
+                    className="font-body text-body-sm text-slate-300 hover:text-volt-lime transition-colors duration-150"
+                  >
+                    Terms of Service &amp; Privacy Policy
+                  </a>
+                </li>
+              </ul>
+            </div>
+          </div>
+
+          <div className="mt-gutter-xl pt-gutter-lg border-t border-slate-700/40 flex flex-col sm:flex-row items-center justify-between gap-gutter-md">
+            <p className="font-body text-body-sm text-slate-300">
+              Â© 2026 Makutanoni. All rights reserved.
+            </p>
+            <p className="font-body text-body-sm text-slate-300">
+              English / Kiswahili â€¢ TZS / USD â€¢ Escrow &amp; POD Protected
+            </p>
+          </div>
+        </div>
+      </footer>
+
+      {/* Floating RFQ Shortcut */}
+      <aside className="fixed bottom-6 right-5 z-30">
+        <button
+          type="button"
+          onClick={openRfqModal}
+          aria-label="Open RFQ shortcut"
+          className="inline-flex flex-col items-center justify-center gap-gutter-xs rounded-full bg-volt-lime text-on-volt-lime px-gutter-md py-gutter-sm shadow-lg transition-transform duration-150 hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"
+        >
+          <FileText className="w-5 h-5" aria-hidden="true" />
+          <span className="font-label text-label-sm">RFQ</span>
+        </button>
+      </aside>
+
+      {/* RFQ Modal */}
+      {isRfqOpen && (
+        <div
+          id="rfq-modal"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeRfqModal();
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-obsidian-panel/70 p-gutter-md backdrop-blur-sm"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rfq-title"
+            className="w-full max-w-md rounded-xl bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant p-gutter-lg shadow-xl flex flex-col gap-gutter-lg"
+          >
+            <div className="flex items-center justify-between border-b border-light-outline-variant pb-gutter-md">
+              <div>
+                <h2
+                  id="rfq-title"
+                  className="font-headline text-headline-sm text-light-on-surface"
+                >
+                  Submit Material &amp; Freight RFQ
+                </h2>
+                <p className="font-body text-body-sm text-light-on-surface-variant mt-gutter-xs">
+                  Tell suppliers what you need.
+                </p>
+              </div>
+              <button
+                id="rfq-close"
+                type="button"
+                onClick={closeRfqModal}
+                aria-label="Close RFQ dialog"
+                className="w-9 h-9 rounded-full text-light-on-surface-variant hover:bg-light-surface-container-high inline-flex items-center justify-center"
+              >
+                <X className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            {!rfqSubmitted ? (
+              <form
+                id="rfq-form"
+                onSubmit={handleRfqSubmit}
+                className="flex flex-col gap-gutter-md"
+              >
+                <div className="flex flex-col gap-gutter-xs">
+                  <label
+                    htmlFor="rfq-scope"
+                    className="font-body text-body-sm text-light-on-surface"
+                  >
+                    Items, Quantities &amp; Delivery Route
+                  </label>
+                  <textarea
+                    id="rfq-scope"
+                    rows={4}
+                    required
+                    value={rfqScope}
+                    onChange={(e) => setRfqScope(e.target.value)}
+                    placeholder="e.g. 300 bags Cement + 15T flatbed to Arusha"
+                    className="rounded-md border border-light-outline-variant bg-light-surface-container-low px-gutter-md py-gutter-sm font-body text-body-sm text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-2 focus:ring-light-primary/20"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-gutter-sm">
+                  <button
+                    id="rfq-cancel"
+                    type="button"
+                    onClick={closeRfqModal}
+                    className="rounded-full border border-light-outline-variant px-gutter-lg py-gutter-xs font-label text-label-lg text-light-on-surface-variant hover:bg-light-surface-container-high"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-full bg-volt-lime text-on-volt-lime px-gutter-lg py-gutter-xs font-label text-label-lg hover:opacity-90"
+                  >
+                    Submit RFQ
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div
+                id="rfq-success"
+                className="rounded-md bg-[#FEF08A] text-[#0F172A] p-gutter-md font-body text-body-sm"
+              >
+                RFQ submitted. Itemized supplier quotes and freight bids are on
+                the way.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

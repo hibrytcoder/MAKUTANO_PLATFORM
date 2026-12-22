@@ -1,0 +1,73 @@
+package repositories
+
+import (
+	"makutano-sys/models"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+type ProformaRepository struct {
+	DB *gorm.DB
+}
+
+func NewProformaRepository(db *gorm.DB) *ProformaRepository {
+	return &ProformaRepository{DB: db}
+}
+
+func (r *ProformaRepository) CreateWithItems(
+	invoice *models.ProformaInvoice,
+	items []models.ProformaLineItem,
+) error {
+	return r.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(invoice).Error; err != nil {
+			return err
+		}
+
+		for i := range items {
+			items[i].ProformaID = invoice.ID
+		}
+
+		if len(items) > 0 {
+			if err := tx.Create(&items).Error; err != nil {
+				return err
+			}
+		}
+
+		return nil
+	})
+}
+
+func (r *ProformaRepository) FindByID(id uuid.UUID) (*models.ProformaInvoice, error) {
+	var invoice models.ProformaInvoice
+	err := r.DB.First(&invoice, "id = ?", id).Error
+	return &invoice, err
+}
+
+func (r *ProformaRepository) FindByBuyer(buyerID uuid.UUID) ([]models.ProformaInvoice, error) {
+	var invoices []models.ProformaInvoice
+	err := r.DB.Where("buyer_id = ?", buyerID).
+		Order("issued_at DESC").Find(&invoices).Error
+	return invoices, err
+}
+
+func (r *ProformaRepository) FindItems(invoiceID uuid.UUID) ([]models.ProformaLineItem, error) {
+	var items []models.ProformaLineItem
+	err := r.DB.Where("proforma_id = ?", invoiceID).Find(&items).Error
+	return items, err
+}
+
+func (r *ProformaRepository) FindByIDAndBuyer(
+	id uuid.UUID,
+	buyerID uuid.UUID,
+) (*models.ProformaInvoice, error) {
+	var invoice models.ProformaInvoice
+
+	err := r.DB.Where(
+		"id = ? AND buyer_id = ?",
+		id,
+		buyerID,
+	).First(&invoice).Error
+
+	return &invoice, err
+}

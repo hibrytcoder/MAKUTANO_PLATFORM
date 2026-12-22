@@ -1,0 +1,264 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  /* Makutanoni Design Tokens */
+  --color-volt-lime: #FACC15;
+  --color-on-volt-lime: #0F172A;
+  --color-periwinkle-accent: #2563EB;
+  --color-ambient-blue: #60A5FA;
+  --color-ambient-pink: #F472B6;
+  --color-ambient-yellow: #FDE047;
+  --color-obsidian-panel: #0F172A;
+  --color-on-obsidian-panel: #F8FAFC;
+  --color-obsidian-footer: #111827;
+  --color-on-obsidian-footer: #F8FAFC;
+
+  --color-light-primary: var(--brand-trust-blue);
+  --color-light-on-primary: var(--on-brand-primary);
+  --color-light-primary-container: var(--brand-trust-blue-hover);
+  --color-light-on-primary-container: #EFF6FF;
+  --color-light-background: var(--bg-page-canvas);
+  --color-light-on-background: var(--text-primary);
+  --color-light-surface: var(--surface-card);
+  --color-light-surface-container-lowest: #FFFFFF;
+  --color-light-surface-container-low: #F8FAFC;
+  --color-light-surface-container: var(--surface-info);
+  --color-light-surface-container-high: var(--surface-subtle);
+  --color-light-on-surface: var(--text-primary);
+  --color-light-on-surface-variant: var(--text-secondary);
+  --color-light-outline: #64748B;
+  --color-light-outline-variant: var(--border-subtle);
+
+  /* Fonts */
+  --font-display: var(--font-sora), sans-serif;
+  --font-headline: var(--font-sora), sans-serif;
+  --font-title: var(--font-sora), sans-serif;
+  --font-body: var(--font-ubuntu), sans-serif;
+  --font-label: var(--font-sora), sans-serif;
+  --font-mono: var(--font-ubuntu-mono), monospace;
+
+  /* Spacing */
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 48px;
+  --spacing-page-margin: 32px;
+
+  /* Type Scale */
+  --text-display-lg: 56px;
+  --text-display-lg--line-height: 62px;
+  --text-display-lg--letter-spacing: -1.5px;
+  --text-display-lg--font-weight: 700;
+
+  --text-display-lg-mobile: 32px;
+  --text-display-lg-mobile--line-height: 38px;
+  --text-display-lg-mobile--letter-spacing: -0.75px;
+  --text-display-lg-mobile--font-weight: 700;
+
+  --text-headline-sm: 18px;
+  --text-headline-sm--line-height: 24px;
+  --text-headline-sm--font-weight: 600;
+
+  --text-title-md: 15px;
+  --text-title-md--line-height: 22px;
+  --text-title-md--letter-spacing: 0.25px;
+  --text-title-md--font-weight: 600;
+
+  --text-body-md: 15px;
+  --text-body-md--line-height: 22px;
+
+  --text-body-sm: 13px;
+  --text-body-sm--line-height: 19px;
+
+  --text-label-lg: 13px;
+  --text-label-lg--line-height: 18px;
+  --text-label-lg--letter-spacing: 0.75px;
+  --text-label-lg--font-weight: 600;
+
+  --text-label-sm: 11px;
+  --text-label-sm--line-height: 16px;
+  --text-label-sm--letter-spacing: 1px;
+  --text-label-sm--font-weight: 600;
+}
+
+:root {
+  /* Page & Surfaces (Light Mode) */
+  --bg-page-canvas: #F8FAFC;
+  --surface-card: #FFFFFF;
+  --surface-card-frosted: rgba(255, 255, 255, 0.90);
+  --surface-subtle: #F1F5F9;
+  --surface-container: #E2E8F0;
+  --surface-info: #EFF6FF;
+
+  /* Borders */
+  --border-subtle: #E2E8F0;
+  --border-frosted: rgba(226, 232, 240, 0.80);
+  --border-default: #D1D5DB;
+
+  /* Typography */
+  --text-ink: #000000;
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #94A3B8;
+
+  /* Brand & Accents */
+  --brand-trust-blue: #2563EB;
+  --brand-trust-blue-hover: #1D4ED8;
+  --brand-trust-blue-text: #1E40AF;
+  --on-brand-primary: #FFFFFF;
+
+  --accent-yellow: #FACC15;
+  --accent-yellow-soft: #FEF08A;
+  --accent-amber: #F59E0B;
+  --accent-amber-deep: #D97706;
+  --accent-amber-text: #A16207;
+
+  /* Status Badges */
+  --badge-waiting-bg: #FFFBEB;
+  --badge-waiting-border: #FDE68A;
+  --badge-waiting-text: #92400E;
+
+  --badge-escrow-bg: #EFF6FF;
+  --badge-escrow-border: #BFDBFE;
+  --badge-escrow-text: #2563EB;
+
+  --badge-released-bg: #ECFDF5;
+  --badge-released-border: #A7F3D0;
+  --badge-released-text: #065F46;
+  --badge-released-solid: #10B981;
+
+  --badge-disputed-bg: #FEF2F2;
+  --badge-disputed-border: #FECACA;
+  --badge-disputed-text: #B91C1C;
+  --badge-disputed-solid: #DC2626;
+}
+
+.dark {
+  /* Page & Surfaces (Dark Mode) */
+  --bg-page-canvas: #0B1120;
+  --bg-admin-canvas: #090D16;
+  --surface-card: #111827;
+  --surface-card-frosted: rgba(15, 23, 42, 0.85);
+  --surface-elevated: #1E293B;
+  --surface-inset: rgba(2, 6, 23, 0.60);
+  --surface-info: rgba(59, 130, 246, 0.15);
+
+  /* Borders */
+  --border-subtle: #1E293B;
+  --border-default: #334155;
+
+  /* Typography */
+  --text-primary: #F8FAFC;
+  --text-secondary: #E2E8F0;
+  --text-muted: #94A3B8;
+  --text-placeholder: #64748B;
+
+  .scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
+  /* Brand & Accents */
+  --brand-trust-blue: #2563EB;
+  --brand-trust-blue-hover: #1D4ED8;
+  --brand-trust-blue-text: #60A5FA;
+  --brand-trust-blue-pill-text: #93C5FD;
+  --on-brand-primary: #FFFFFF;
+
+  --accent-yellow: #FACC15;
+  --accent-yellow-soft: #FEF08A;
+  --accent-amber: #F59E0B;
+
+  /* Status Badges */
+  --badge-waiting-bg: rgba(245, 158, 11, 0.15);
+  --badge-waiting-border: rgba(245, 158, 11, 0.30);
+  --badge-waiting-text: #FCD34D;
+
+  --badge-escrow-bg: rgba(59, 130, 246, 0.15);
+  --badge-escrow-border: rgba(59, 130, 246, 0.30);
+  --badge-escrow-text: #93C5FD;
+
+  --badge-released-bg: rgba(16, 185, 129, 0.15);
+  --badge-released-border: rgba(16, 185, 129, 0.30);
+  --badge-released-text: #6EE7B7;
+  --badge-released-solid: #10B981;
+
+  --badge-disputed-bg: rgba(239, 68, 68, 0.15);
+  --badge-disputed-border: rgba(239, 68, 68, 0.30);
+  --badge-disputed-text: #FCA5A5;
+  --badge-disputed-solid: #DC2626;
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-sora {
+    font-family: var(--font-sora), sans-serif;
+  }
+
+  .material-symbols-outlined,
+  .material-symbols-rounded,
+  .material-symbols-sharp,
+  .material-icons {
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    line-height: 1 !important;
+    box-sizing: content-box;
+    overflow: hidden;
+    white-space: nowrap;
+    direction: ltr;
+    vertical-align: middle;
+  }
+
+  .hero-radial-mask {
+    -webkit-mask-image: radial-gradient(
+      ellipse 72% 72% at 50% 50%,
+      #000 56%,
+      transparent 100%
+    );
+    mask-image: radial-gradient(
+      ellipse 72% 72% at 50% 50%,
+      #000 56%,
+      transparent 100%
+    );
+  }
+
+  /* Light Mode Ambient Mesh Gradient (Admin Dashboard) */
+  .admin-ambient-bg {
+    background-color: #f8fafc;
+    background-image:
+      radial-gradient(at 10% 10%, rgba(250, 204, 21, 0.22) 0px, transparent 50%),
+      radial-gradient(at 88% 12%, rgba(59, 130, 246, 0.20) 0px, transparent 52%),
+      radial-gradient(at 82% 85%, rgba(244, 114, 182, 0.20) 0px, transparent 50%),
+      radial-gradient(at 14% 88%, rgba(248, 113, 113, 0.18) 0px, transparent 50%);
+  }
+
+  /* Dark Mode Ambient Mesh Gradient (Admin Dashboard) */
+  .dark .admin-ambient-bg {
+    background-color: #090d16;
+    background-image:
+      radial-gradient(at 10% 10%, rgba(250, 204, 21, 0.14) 0px, transparent 52%),
+      radial-gradient(at 88% 12%, rgba(37, 99, 235, 0.18) 0px, transparent 54%),
+      radial-gradient(at 82% 85%, rgba(236, 72, 153, 0.15) 0px, transparent 52%),
+      radial-gradient(at 14% 88%, rgba(239, 68, 68, 0.14) 0px, transparent 52%);
+  }
+
+  .blueprint-hero {
+    background-color: #f8fafc;
+    background-image:
+      linear-gradient(to right, rgba(203, 213, 225, 0.28) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(203, 213, 225, 0.28) 1px, transparent 1px);
+    background-size: 32px 32px;
+  }
+}

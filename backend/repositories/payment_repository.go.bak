@@ -1,0 +1,190 @@
+package repositories
+
+import (
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"makutano-sys/models"
+)
+
+type PaymentRepository struct {
+	DB *gorm.DB
+}
+
+func NewPaymentRepository(db *gorm.DB) *PaymentRepository {
+	return &PaymentRepository{DB: db}
+}
+
+func (r *PaymentRepository) Create(payment *models.Payment) error {
+	return r.DB.Create(payment).Error
+}
+
+func (r *PaymentRepository) Update(payment *models.Payment) error {
+	return r.DB.Save(payment).Error
+}
+
+func (r *PaymentRepository) FindByID(id uuid.UUID) (*models.Payment, error) {
+	var payment models.Payment
+
+	err := r.DB.First(&payment, "id = ?", id).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return &payment, nil
+}
+
+func (r *PaymentRepository) FindByMerchantReference(
+	merchantReference string,
+) (*models.Payment, error) {
+	var payment models.Payment
+
+	err := r.DB.First(
+		&payment,
+		"merchant_reference = ?",
+		merchantReference,
+	).Error
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &payment, nil
+}
+
+// ConfirmSuccessfulPayment atomically confirms a payment,
+// secures the order in escrow, marks the invoice as paid,
+// and updates the payment milestones.
+func (r *PaymentRepository) ConfirmSuccessfulPayment(
+	paymentID uuid.UUID,
+	providerReference string,
+	providerEventID *string,
+	amount int64,
+	currency string,
+) error {
+	return r.DB.Transaction(func(tx *gorm.DB) error {
+		now := time.Now().UTC()
+
+		// Lock the payment row.
+		var payment models.Payment
+
+		if err := tx.Clauses(clause.Locking{
+			Strength: "UPDATE",
+		}).First(&payment, "id = ?", paymentID).Error; err != nil {
+			return err
+		}
+
+		if payment.Amount != amount {
+			return errors.New("payment amount does not match")
+		}
+
+		if strings.TrimSpace(payment.Currency) != strings.TrimSpace(currency) {
+			return errors.New("payment currency does not match")
+		}
+
+		// A repeated successful notification must not process
+		// the same payment again.
+		if payment.Status == "succeeded" {
+			return nil
+		}
+
+		if payment.Status != "pending" && payment.Status != "processing" {
+			return errors.New("payment is not eligible for confirmation")
+		}
+
+		// Lock the associated order.
+		var order models.Order
+
+		if err := tx.Clauses(clause.Locking{
+			Strength: "UPDATE",
+		}).First(&order, "id = ?", payment.OrderID).Error; err != nil {
+			return err
+		}
+
+		if order.PaymentRail == nil ||
+			*order.PaymentRail != payment.PaymentRail {
+			return errors.New("payment rail does not match order")
+		}
+
+		if order.GrossAmount != payment.Amount {
+			return errors.New("payment amount does not match order total")
+		}
+
+		if order.EscrowStatus != "awaiting_proforma" {
+			return errors.New("order is not awaiting payment")
+		}
+
+		if order.ProformaID == nil || *order.ProformaID == uuid.Nil {
+			return errors.New("order has no associated proforma invoice")
+		}
+
+		// Lock the associated proforma invoice.
+		var invoice models.ProformaInvoice
+
+		if err := tx.Clauses(clause.Locking{
+			Strength: "UPDATE",
+		}).First(&invoice, "id = ?", *order.ProformaID).Error; err != nil {
+			return err
+		}
+
+		if invoice.Status != "awaiting_payment" {
+			return errors.New("invoice is not awaiting payment")
+		}
+
+		if invoice.BuyerID != order.BuyerID ||
+			invoice.SellerID != order.SellerID {
+			return errors.New("invoice ownership does not match order")
+		}
+
+		if invoice.TotalPayable != payment.Amount {
+			return errors.New("invoice total does not match payment")
+		}
+
+		// Mark the payment successful.
+		payment.Status = "succeeded"
+		payment.ProviderReference = &providerReference
+		payment.ProviderEventID = providerEventID
+		payment.PaidAt = &now
+		payment.UpdatedAt = now
+
+		if err := tx.Save(&payment).Error; err != nil {
+			return err
+		}
+
+		// Secure the order in escrow.
+		order.EscrowStatus = "held_in_escrow"
+		order.PaymentReference = &providerReference
+
+		if err := tx.Save(&order).Error; err != nil {
+			return err
+		}
+
+		// Mark the proforma invoice as paid.
+		invoice.Status = "paid"
+
+		if err := tx.Save(&invoice).Error; err != nil {
+			return err
+		}
+
+		// Complete payment and escrow milestones.
+		if err := tx.Model(&models.OrderMilestone{}).
+			Where(
+				"order_id = ? AND stage IN ?",
+				order.ID,
+				[]string{"payment_confirmation", "escrow_secured"},
+			).
+			Updates(map[string]interface{}{
+				"completed":    true,
+				"completed_at": now,
+			}).Error; err != nil {
+			return err
+		}
+
+		return nil
+	})
+}

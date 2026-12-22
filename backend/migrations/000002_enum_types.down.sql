@@ -1,0 +1,10 @@
+DROP TYPE IF EXISTS ad_status_enum;
+DROP TYPE IF EXISTS ad_target_screen;
+DROP TYPE IF EXISTS ad_media_type;
+DROP TYPE IF EXISTS escrow_status_enum;
+DROP TYPE IF EXISTS payment_rail_enum;
+DROP TYPE IF EXISTS proforma_status;
+DROP TYPE IF EXISTS product_category;
+DROP TYPE IF EXISTS kyc_status_enum;
+DROP TYPE IF EXISTS account_scope;
+DROP TYPE IF EXISTS user_role;

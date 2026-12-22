@@ -1,0 +1,108 @@
+'use client';
+
+import Link from 'next/link';
+import { use, useState } from 'react';
+import { ShieldCheck, MessageSquare, FileText, Truck } from 'lucide-react';
+import { MarketplaceHeader } from '@/components/layout/MarketplaceHeader';
+
+export default function ProductDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = use(params);
+  const [qty, setQty] = useState(120);
+  const unitPrice = qty >= 100 ? 16800 : 18500;
+  const total = qty * unitPrice;
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950
+     bg-gradient-to-br from-ambient-yellow/20 via-ambient-blue/15 to-ambient-pink/20
+     text-slate-900 dark:text-slate-100">
+
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 -left-20 w-96 h-96 scale-150 
+        rounded-full bg-gradient-to-br from-ambient-yellow/45 via-ambient-pink/25 to-transparent blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-12 right-0 w-96 h-96 scale-150 rounded-full bg-gradient-to-bl from-ambient-blue/45 via-ambient-pink/30 to-transparent blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-1/3 w-96 h-96 scale-150 rounded-full bg-gradient-to-tr from-ambient-pink/30 via-ambient-blue/30 to-ambient-yellow/25 blur-3xl"
+      />
+
+      <MarketplaceHeader />
+
+
+      <div className="h-30"/>
+
+      {/* maina functions */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+        
+        <div className="lg:col-span-6 space-y-4">
+          <div className="rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+            <img src="/images/prod_cement_bags.jpg" alt={id} className="w-full h-96 object-cover" />
+          </div>
+        </div>
+
+        <div className="lg:col-span-6 space-y-6">
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Verified Supplier • Wazo Hill Depot Ltd
+            </span>
+            <h1 className="text-2xl font-bold">Twiga Cement 42.5N (50kg Bag)</h1>
+            <p className="text-sm text-slate-500 dark:text-slate-400">SKU: {id} • Dar es Salaam Dispatch</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 tabular-nums">
+            <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              <p className="text-xs text-slate-500 dark:text-slate-400">Retail Price (1–99 Bags)</p>
+              <p className="text-lg font-bold">TZS 18,500</p>
+            </div>
+            <div className="p-4 rounded-xl bg-blue-50/70 dark:bg-blue-500/10 border border-blue-200 dark:border-blue-500/30">
+              <p className="text-xs text-blue-700 dark:text-blue-300 font-semibold">Bulk B2B (100+ Bags)</p>
+              <p className="text-lg font-bold text-blue-700 dark:text-blue-300">TZS 16,800</p>
+            </div>
+          </div>
+
+          <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-4">
+            <div className="flex items-center justify-between">
+              <label htmlFor="orderQty" className="text-sm font-semibold">Order Quantity (Bags)</label>
+              <input
+                id="orderQty"
+                type="number"
+                min={1}
+                value={qty}
+                onChange={(e) => setQty(Math.max(1, Number(e.target.value) || 1))}
+                className="w-28 h-10 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-right font-semibold tabular-nums"
+              />
+            </div>
+            <div className="flex items-center justify-between text-sm pt-2 border-t border-slate-100 dark:border-slate-800 tabular-nums">
+              <span className="text-slate-500 dark:text-slate-400">Estimated Material Subtotal</span>
+              <span className="text-xl font-bold text-blue-600 dark:text-blue-400">TZS {total.toLocaleString()}</span>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <Link
+                href="/checkout"
+                className="flex-1 h-11 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+              >
+                <FileText className="w-4 h-4" /> Request Proforma Invoice
+              </Link>
+              <Link
+                href="/seller"
+                className="h-11 px-4 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-semibold inline-flex items-center justify-center gap-2"
+              >
+                <MessageSquare className="w-4 h-4" /> Message Seller
+              </Link>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+              <Truck className="w-4 h-4 text-emerald-600" />
+              Eligible for 20T Flatbed escrow-backed site delivery.
+            </p>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
+

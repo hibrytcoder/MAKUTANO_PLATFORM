@@ -1,0 +1,121 @@
+import Link from 'next/link';
+import { FileCheck2, ArrowRight } from 'lucide-react';
+import { MarketplaceHeader } from '@/components/layout/MarketplaceHeader';
+
+const LINE_ITEMS = [
+  { name: 'Twiga Cement 42.5N (50kg Bag)', qty: 120, unitPrice: 16800 },
+  { name: 'Deformed Steel Rebar Y12 (12m)', qty: 50, unitPrice: 21500 },
+];
+
+export default function CheckoutProformaPage() {
+  const materialSubtotal = LINE_ITEMS.reduce((sum, i) => sum + i.qty * i.unitPrice, 0);
+  const transportFee = 350000;
+  const platformEscrowFee = Math.round(materialSubtotal * 0.02);
+  const totalPayable = materialSubtotal + transportFee + platformEscrowFee;
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 
+     bg-gradient-to-br from-ambient-yellow/20 via-ambient-blue/15 to-ambient-pink/20
+     text-slate-900 dark:text-slate-100">
+
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 -left-20 w-96 h-96 scale-150 
+        rounded-full bg-gradient-to-br from-ambient-yellow/45 via-ambient-pink/25 to-transparent blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-12 right-0 w-96 h-96 scale-150 rounded-full bg-gradient-to-bl from-ambient-blue/45 via-ambient-pink/30 to-transparent blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-1/3 w-96 h-96 scale-150 rounded-full bg-gradient-to-tr from-ambient-pink/30 via-ambient-blue/30 to-ambient-yellow/25 blur-3xl"
+      />
+
+
+      <MarketplaceHeader />
+
+      <div className="h-30"/>
+
+{/* main sections  */}
+      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400">
+              <FileCheck2 className="w-4 h-4" /> Verified Proforma Invoice
+            </span>
+            <h1 className="text-2xl font-bold tabular-nums">Proforma #PI-2026-0418</h1>
+          </div>
+          <span className="px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">
+            Awaiting Escrow Payment
+          </span>
+        </div>
+
+        <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm pb-4 border-b border-slate-100 dark:border-slate-800">
+            <div>
+              <p className="text-xs font-semibold text-slate-400 uppercase">Seller</p>
+              <p className="font-bold">Wazo Hill Depot Ltd</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">TIN: 104-882-910 • Dar es Salaam</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold text-slate-400 uppercase">Buyer</p>
+              <p className="font-bold">Kibo Civil Contractors Ltd</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Site: Dodoma Government City Plot 42</p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs text-slate-500">
+                  <th className="py-2">Item Description</th>
+                  <th className="py-2 text-right">Qty</th>
+                  <th className="py-2 text-right">Unit (TZS)</th>
+                  <th className="py-2 text-right">Line Total (TZS)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
+                {LINE_ITEMS.map((item) => (
+                  <tr key={item.name}>
+                    <td className="py-3 font-medium">{item.name}</td>
+                    <td className="py-3 text-right">{item.qty}</td>
+                    <td className="py-3 text-right">{item.unitPrice.toLocaleString()}</td>
+                    <td className="py-3 text-right font-semibold">{(item.qty * item.unitPrice).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2 text-sm tabular-nums">
+            <div className="flex justify-between text-slate-500 dark:text-slate-400">
+              <span>Material Subtotal</span>
+              <span>TZS {materialSubtotal.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between text-slate-500 dark:text-slate-400">
+              <span>20T Flatbed Freight (Pwani Haulage)</span>
+              <span>TZS {transportFee.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between text-slate-500 dark:text-slate-400">
+              <span>Escrow Protection Fee (2%)</span>
+              <span>TZS {platformEscrowFee.toLocaleString()}</span>
+            </div>
+            <div className="flex justify-between text-lg font-bold pt-2 border-t border-slate-100 dark:border-slate-800">
+              <span>Total Payable</span>
+              <span className="text-blue-600 dark:text-blue-400">TZS {totalPayable.toLocaleString()}</span>
+            </div>
+          </div>
+
+          <Link
+            href="/payment-tracking"
+            className="w-full h-12 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm inline-flex items-center justify-center gap-2"
+          >
+            Continue to Payment <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+      </main>
+    </div>
+  );
+}
+

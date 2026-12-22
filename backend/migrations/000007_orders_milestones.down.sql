@@ -1,0 +1,2 @@
+DROP TABLE IF EXISTS order_milestones;
+DROP TABLE IF EXISTS orders;

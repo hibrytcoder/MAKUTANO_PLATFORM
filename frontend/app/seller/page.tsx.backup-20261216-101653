@@ -1,0 +1,763 @@
+
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useTheme } from "next-themes";
+import { MarketplaceHeader } from "@/components/layout/MarketplaceHeader";
+import { apiRequest } from "@/src/lib/api";
+import {
+  LayoutDashboard,
+  ReceiptText,
+  Wallet,
+  Package,
+  MessageSquare,
+  FileText,
+  Settings,
+    BellRing,
+  BadgeCheck,
+  MapPin,
+  Truck,
+  CircleCheck,
+} from "lucide-react";
+
+
+type OrderStatus =
+  | "new"
+  | "processing"
+  | "pending"
+  | "completed"
+  | "disputed"
+  | "refunded";
+
+type Order = {
+  id: string;
+  orderCode: string;
+  buyer: string;
+  description: string;
+  amount: number;
+  time: string;
+  status: OrderStatus;
+  proformaId: string;
+  buyerId: string;
+  paymentRail: string;
+  escrowStatus: string;
+};
+
+type OrderApi = {
+  id: string;
+  order_code: string;
+  proforma_id: string;
+  buyer_id: string;
+  payment_rail: string;
+  escrow_status: string;
+  gross_amount_tzs: number;
+  created_at: string;
+};
+
+type SupplierApi = {
+  id: string;
+  company_name: string;
+  depot_location: string;
+  region: string;
+  is_verified: boolean;
+};
+
+type ApiEnvelope<T> = {
+  success: boolean;
+  message: string;
+  data: T;
+};
+
+const statusLabels: Record<OrderStatus, string> = {
+  new: "Awaiting Payment",
+  processing: "Payment Secured",
+  pending: "Awaiting Proof of Delivery",
+  completed: "Completed",
+  disputed: "Disputed",
+  refunded: "Refunded",
+};
+
+function mapOrderStatus(status: string): OrderStatus {
+  switch (status) {
+    case "awaiting_proforma":
+      return "new";
+    case "held_in_escrow":
+      return "processing";
+    case "pod_pending":
+      return "pending";
+    case "released":
+      return "completed";
+    case "disputed":
+      return "disputed";
+    case "refunded":
+      return "refunded";
+    default:
+      return "new";
+  }
+}
+
+function formatTZS(amount: number): string {
+  return new Intl.NumberFormat("en-TZ", {
+    style: "currency",
+    currency: "TZS",
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+function MaterialIcon({
+  children,
+  className = "",
+}: {
+  children: string;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`material-symbols-outlined inline-block align-middle ${className}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+export default function SellerDashboardPage() {
+  const { theme, setTheme } = useTheme();
+
+  const [mounted, setMounted] = useState(false);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [supplier, setSupplier] = useState<SupplierApi | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [activeFilter, setActiveFilter] = useState("all");
+  const [activeSidebar, setActiveSidebar] = useState("overview");
+  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
+  const [decisionLoading, setDecisionLoading] = useState("");
+  const [decisionError, setDecisionError] = useState("");
+  const [decisionLoading, setDecisionLoading] = useState("");
+  const [decisionError, setDecisionError] = useState("");
+
+  useEffect(() => {
+    setMounted(true);
+
+    const params = new URLSearchParams(window.location.search);
+    if (
+      params.get("filter") === "new" ||
+      window.location.hash === "#new-orders"
+    ) {
+      setActiveFilter("new");
+    }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadDashboard() {
+      setLoading(true);
+      setLoadError("");
+
+      try {
+        const [ordersResult, supplierResult] = await Promise.allSettled([
+          apiRequest<ApiEnvelope<OrderApi[]>>("/orders/seller/me"),
+          apiRequest<ApiEnvelope<SupplierApi>>("/suppliers/me"),
+        ]);
+
+        if (cancelled) return;
+
+        if (ordersResult.status === "fulfilled") {
+          const rows = Array.isArray(ordersResult.value.data)
+            ? ordersResult.value.data
+            : [];
+
+          setOrders(
+            rows.map((item) => ({
+              id: item.id,
+              orderCode: item.order_code,
+              buyer: "Buyer account",
+              description: "Order reference: " + item.order_code,
+              amount: Number(item.gross_amount_tzs || 0),
+              time: item.created_at
+                ? new Date(item.created_at).toLocaleString("en-TZ")
+                : "Date unavailable",
+              status: mapOrderStatus(item.escrow_status),
+              proformaId: item.proforma_id,
+              buyerId: item.buyer_id,
+              paymentRail: item.payment_rail || "",
+              escrowStatus: item.escrow_status,
+            }))
+          );
+        } else {
+          setLoadError(ordersResult.reason instanceof Error
+            ? ordersResult.reason.message
+            : "Could not load seller orders.");
+        }
+
+        if (supplierResult.status === "fulfilled") {
+          setSupplier(supplierResult.value.data || null);
+        } else if (ordersResult.status === "fulfilled") {
+          setLoadError("Orders loaded, but the supplier profile could not be loaded.");
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setLoadError(error instanceof Error ? error.message : "Dashboard loading failed.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadDashboard();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const isDark = mounted && theme === "dark";
+
+  const visibleOrders = orders.filter(
+    (order) => activeFilter === "all" || order.status === activeFilter
+  );
+
+  const filters = [
+    { label: "All Orders", value: "all" },
+    { label: `Awaiting Payment (${orders.filter(o => o.status === "new").length})`, value: "new" },
+    { label: `Payment Secured (${orders.filter(o => o.status === "processing").length})`, value: "processing" },
+    { label: `Awaiting POD (${orders.filter(o => o.status === "pending").length})`, value: "pending" },
+    { label: `Completed (${orders.filter(o => o.status === "completed").length})`, value: "completed" },
+  ];
+
+  async function decideOrder(order: Order, decision: "accepted" | "rejected") {
+    if (order.status !== "new" || decisionLoading) return;
+
+    const confirmed = window.confirm(
+      decision === "accepted"
+        ? `Accept order ${order.orderCode}?`
+        : `Reject order ${order.orderCode}?`
+    );
+
+    if (!confirmed) return;
+
+    setDecisionLoading(order.id);
+    setDecisionError("");
+
+    try {
+      await apiRequest<ApiEnvelope<{ order_id: string; status: string }>>(
+        `/orders/id/${order.id}/decision`,
+        {
+          method: "POST",
+          body: { decision },
+        }
+      );
+
+      setOrders((current) =>
+        current.map((item) =>
+          item.id === order.id ? { ...item, status: decision } : item
+        )
+      );
+
+      setSelectedOrder((current) =>
+        current?.id === order.id ? { ...current, status: decision } : current
+      );
+    } catch (error) {
+      setDecisionError(
+        error instanceof Error ? error.message : "Could not update this order."
+      );
+    } finally {
+      setDecisionLoading("");
+    }
+  }
+
+  async function decideOrder(order: Order, decision: "accepted" | "rejected") {
+    if (order.status !== "new" || decisionLoading) return;
+
+    const confirmed = window.confirm(
+      decision === "accepted"
+        ? `Accept order ${order.orderCode}?`
+        : `Reject order ${order.orderCode}?`
+    );
+
+    if (!confirmed) return;
+
+    setDecisionLoading(order.id);
+    setDecisionError("");
+
+    try {
+      await apiRequest<ApiEnvelope<{ order_id: string; status: string }>>(
+        `/orders/id/${order.id}/decision`,
+        {
+          method: "POST",
+          body: { decision },
+        }
+      );
+
+      setOrders((current) =>
+        current.map((item) =>
+          item.id === order.id ? { ...item, status: decision } : item
+        )
+      );
+
+      setSelectedOrder((current) =>
+        current?.id === order.id ? { ...current, status: decision } : current
+      );
+    } catch (error) {
+      setDecisionError(
+        error instanceof Error ? error.message : "Could not update this order."
+      );
+    } finally {
+      setDecisionLoading("");
+    }
+  }
+
+  function openInvoice(order: Order) {
+    setSelectedOrder(order);
+    setInvoiceOpen(true);
+  }
+
+  function closeInvoice() {
+    setInvoiceOpen(false);
+    setSelectedOrder(null);
+  }
+
+  const sidebarItems = [
+  {
+    id: "overview",
+    label: "Dashboard Overview",
+    icon: LayoutDashboard,
+    href: "#overview",
+  },
+  {
+    id: "orders",
+    label: "Incoming & Active Orders",
+    icon: ReceiptText,
+    href: "#external-orders",
+    badge: String(orders.length),
+  },
+  {
+    id: "invoices",
+    label: "Invoices & Escrow Payouts",
+    icon: Wallet,
+    href: "#external-orders",
+  },
+  {
+    id: "products",
+    label: "My Products & Stock",
+    icon: Package,
+    href: "/seller/catalog_upload",
+  },
+  {
+    id: "messages",
+    label: "Buyer Messages",
+    icon: MessageSquare,
+    href: "/messages",
+  },
+  {
+    id: "rfqs",
+    label: "B2B Bulk RFQs",
+    icon: FileText,
+    href: "#external-orders",
+  },
+  {
+    id: "settings",
+    label: "Business & Payout Settings",
+    icon: Settings,
+    href: "/seller/catalog_upload",
+  },
+];
+
+  return (
+    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] antialiased transition-colors dark:bg-[#0B1120] dark:text-slate-50">
+      <MarketplaceHeader />
+
+      {/* Seller Workspace */}
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-8">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
+
+          {/* Sidebar */}
+          <aside className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5 dark:border-slate-700/70 dark:bg-[#182235] lg:col-span-3">
+            
+
+            <div className="space-y-2 border-b border-gray-200 pb-4 dark:border-slate-700/70">
+              <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${supplier?.is_verified ? "bg-[#2563EB] text-white" : "bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300"}`}>
+                <BadgeCheck size={13} strokeWidth={2} />
+                {supplier ? (supplier.is_verified ? "Verified Business" : "Verification Pending") : "Supplier Profile"}
+              </span>
+
+              <h2 className="text-[16px] font-bold leading-snug text-black dark:text-white">
+                {supplier?.company_name || "Supplier profile unavailable"}
+              </h2>
+
+              <p className="inline-flex items-center gap-1 text-[13px] text-slate-600 dark:text-slate-300">
+                <MapPin size={15} strokeWidth={1.8} className="text-[#2563EB] dark:text-[#3B82F6]" />
+                {[supplier?.depot_location, supplier?.region].filter(Boolean).join(", ") || "Location unavailable"}
+              </p>
+            </div>
+
+            <nav className="space-y-1" aria-label="Business menu">
+              {sidebarItems.map((item) => {
+  const active = activeSidebar === item.id;
+  const Icon = item.icon;
+
+  return (
+    <Link
+      key={item.id}
+      href={item.href}
+      onClick={() => setActiveSidebar(item.id)}
+      className={`flex items-center justify-between rounded-xl px-3 py-2.5 text-[13px] font-semibold transition-colors ${
+        active
+          ? "bg-blue-50 text-[#2563EB] dark:bg-[#2563EB]/20 dark:text-blue-300"
+          : "text-[#0F172A] hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800/80"
+      }`}
+    >
+      <span className="inline-flex items-center gap-2.5">
+        <Icon
+          size={18}
+          strokeWidth={1.8}
+          className={
+            active
+              ? "shrink-0"
+              : "shrink-0 text-slate-500 dark:text-slate-400"
+          }
+        />
+
+        {item.label}
+      </span>
+
+      {item.badge && (
+        <span
+          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+            item.id === "messages"
+              ? "bg-red-600 text-white"
+              : "bg-amber-100 text-amber-900 dark:bg-amber-500/20 dark:text-amber-300"
+          }`}
+        >
+          {item.badge}
+        </span>
+      )}
+    </Link>
+  );
+})}
+            </nav>
+          </aside>
+
+          {/* Main Dashboard */}
+          <div id="overview" className="space-y-6 lg:col-span-9">
+
+            {/* Dashboard Heading */}
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="space-y-1">
+                <h1 className="text-2xl font-bold text-black dark:text-white sm:text-3xl">
+                  Seller Dashboard
+                </h1>
+
+                <p className="text-[14px] text-slate-600 dark:text-slate-300">
+                  Track incoming buyer orders, issue payment invoices, and
+                  manage fulfillment.
+                </p>
+              </div>
+
+              <Link
+                href="/seller/catalog_upload"
+                className="inline-flex shrink-0 items-center gap-1.5 self-start whitespace-nowrap rounded-xl border border-[#CBD5E1] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#0F172A] transition-colors hover:border-[#2563EB] hover:text-[#2563EB] dark:border-slate-600 dark:bg-[#182235] dark:text-slate-100 dark:hover:border-[#3B82F6] dark:hover:text-blue-300 sm:self-auto"
+              >
+                + Add Product Listing
+              </Link>
+            </div>
+
+            {/* Order Summary Cards */}
+            
+
+            <section
+              aria-label="Order status summary"
+              className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            >
+              {/* New Incoming Orders */}
+              <div className="flex flex-col gap-2 rounded-2xl border border-gray-200 bg-white p-5 dark:border-slate-700/70 dark:bg-[#182235]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">
+                    Awaiting Supplier Review
+                  </span>
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-[#B45309] dark:bg-amber-500/15 dark:text-amber-300">
+                    <BellRing size={18} strokeWidth={1.8} />
+                  </span>
+                </div>
+                <span className="text-3xl font-bold tabular-nums text-black dark:text-white">
+                  {orders.filter((o) => o.status === "new").length}
+                </span>
+                <span className="inline-flex self-start rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+                  Action Needed: Review and decide orders
+                </span>
+              </div>
+
+              {/* Processing Orders */}
+              <div className="flex flex-col gap-2 rounded-2xl border border-gray-200 bg-white p-5 dark:border-slate-700/70 dark:bg-[#182235]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">
+                    Processing Orders
+                  </span>
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#2563EB] dark:bg-blue-500/15 dark:text-blue-400">
+                    <Package size={18} strokeWidth={1.8} />
+                  </span>
+                </div>
+                <span className="text-3xl font-bold tabular-nums text-black dark:text-white">
+                  {orders.filter((o) => o.status === "processing").length}
+                </span>
+                <span className="text-[12px] font-semibold text-[#2563EB] dark:text-blue-400">
+                  Packing & loading at yard
+                </span>
+              </div>
+
+              {/* Pending Orders */}
+              <div className="flex flex-col gap-2 rounded-2xl border border-gray-200 bg-white p-5 dark:border-slate-700/70 dark:bg-[#182235]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">
+                    Pending Orders
+                  </span>
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-[#0F172A] dark:bg-slate-800 dark:text-slate-200">
+                    <Truck size={18} strokeWidth={1.8} />
+                  </span>
+                </div>
+                <span className="text-3xl font-bold tabular-nums text-black dark:text-white">
+                  {orders.filter((o) => o.status === "pending").length}
+                </span>
+                <span className="text-[12px] font-semibold text-slate-600 dark:text-slate-300">
+                  In transit / Awaiting POD
+                </span>
+              </div>
+
+              {/* Completed Orders */}
+              <div className="flex flex-col gap-2 rounded-2xl border border-gray-200 bg-white p-5 dark:border-slate-700/70 dark:bg-[#182235]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">
+                    Completed Orders
+                  </span>
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-400">
+                    <CircleCheck size={18} strokeWidth={1.8} />
+                  </span>
+                </div>
+                <span className="text-3xl font-bold tabular-nums text-black dark:text-white">
+                  {orders.filter((o) => o.status === "completed").length}
+                </span>
+                <span className="text-[12px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  POD confirmed & paid out
+                </span>
+              </div>
+            </section>
+
+
+            {/* External Buyer Orders */}
+            <section
+              id="external-orders"
+              aria-label="External buyer orders"
+              className="space-y-4 rounded-2xl border border-gray-200 bg-white p-6 dark:border-slate-700/70 dark:bg-[#182235]"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-3 dark:border-slate-700/70">
+                <h2 className="text-[18px] font-bold text-black dark:text-white">
+                  External Buyer Orders
+                </h2>
+
+                {/* Order Filters */}
+                <div
+                  className="flex flex-wrap gap-2"
+                  role="group"
+                  aria-label="Filter buyer orders"
+                >
+                  {filters.map((filter) => {
+                    const active = activeFilter === filter.value;
+
+                    return (
+                      <button
+                        key={filter.value}
+                        type="button"
+                        onClick={() => setActiveFilter(filter.value)}
+                        className={`rounded-full px-3 py-1.5 text-[12px] font-semibold tabular-nums transition-colors ${
+                          active
+                            ? "bg-[#2563EB] text-white"
+                            : "border border-[#E2E8F0] bg-[#F8FAFC] text-[#0F172A] hover:border-[#2563EB] dark:border-slate-700 dark:bg-[#0F172A] dark:text-slate-200 dark:hover:border-[#3B82F6]"
+                        }`}
+                      >
+                        {filter.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Orders Table */}
+              {loading && (
+                <p className="py-5 text-center text-sm text-slate-500">Loading your orders...</p>
+              )}
+              {loadError && (
+                <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                  {loadError}
+                </p>
+              )}
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-gray-200 text-[12px] font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-700/70 dark:text-slate-400">
+                      <th className="py-3 pr-4">Order ID & Received Time</th>
+                      <th className="py-3 pr-4">Buyer & Product Type</th>
+                      <th className="py-3 pr-4">Order Amount</th>
+                      <th className="py-3 pr-4">Status</th>
+                      <th className="py-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-gray-200 text-[13px] tabular-nums dark:divide-slate-800">
+                    {visibleOrders.map((order) => (
+                      <tr key={order.orderCode}>
+                        <td className="py-3.5 pr-4">
+                          <span className="block font-semibold text-black dark:text-white">
+                            {order.id}
+                          </span>
+                          <span className="text-slate-500 dark:text-slate-400">
+                            {order.time}
+                          </span>
+                        </td>
+
+                        <td className="py-3.5 pr-4">
+                          <span className="block font-semibold text-black dark:text-white">
+                            {order.buyer}
+                          </span>
+                          <span className="text-slate-600 dark:text-slate-300">
+                            {order.description}
+                          </span>
+                        </td>
+
+                        <td className="whitespace-nowrap py-3.5 pr-4 font-semibold text-black dark:text-white">
+                          {formatTZS(order.amount)}
+                        </td>
+
+                        <td className="py-3.5 pr-4">
+                          <span
+                            className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold ${
+                              order.status === "new"
+                                ? "border border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
+                                : order.status === "processing"
+                                  ? "bg-blue-50 text-[#2563EB] dark:border dark:border-blue-500/30 dark:bg-blue-500/15 dark:text-blue-300"
+                                  : order.status === "pending"
+                                    ? "bg-slate-100 text-[#0F172A] dark:border dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                                    : order.status === "completed"
+                                      ? "bg-emerald-50 text-emerald-700 dark:border dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300"
+                                      : "bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-300"
+                            }`}
+                          >
+                            {statusLabels[order.status]}
+                          </span>
+                        </td>
+
+                        <td className="py-3.5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openInvoice(order)}
+                            className="whitespace-nowrap rounded-lg border border-[#2563EB] px-3.5 py-2 text-[12px] font-semibold text-[#2563EB] transition-colors hover:bg-blue-50 dark:border-blue-500/60 dark:text-blue-300 dark:hover:bg-blue-500/15"
+                          >
+                            View Order
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+
+                    {visibleOrders.length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={5}
+                          className="py-10 text-center text-[13px] text-slate-500 dark:text-slate-400"
+                        >
+                          No orders found in this category.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </div>
+      </main>
+
+      {/* Order Details Modal */}
+      {invoiceOpen && selectedOrder && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modalInvoiceTitle"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeInvoice();
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/45 p-4 backdrop-blur-[2px] dark:bg-slate-950/65"
+        >
+          <div className="relative my-auto w-full max-w-xl space-y-5 rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-[#182235]">
+            <button
+              type="button"
+              onClick={closeInvoice}
+              aria-label="Close order details"
+              className="absolute right-4 top-4 rounded-full p-1.5 text-slate-500 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-700"
+            >
+              <MaterialIcon className="text-[20px]">close</MaterialIcon>
+            </button>
+
+            <div className="border-b border-gray-200 pb-4 pr-8 dark:border-slate-700">
+              <div className="text-[12px] font-semibold text-[#2563EB] dark:text-blue-400">
+                Makutanoni Order Details
+              </div>
+              <h2 id="modalInvoiceTitle" className="mt-1 text-xl font-bold text-black dark:text-white">
+                {selectedOrder.orderCode}
+              </h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Received: {selectedOrder.time}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="rounded-xl bg-slate-50 p-4 dark:bg-[#0F172A]">
+                <span className="text-xs text-slate-500 dark:text-slate-400">Order amount</span>
+                <p className="mt-1 font-bold text-black dark:text-white">{formatTZS(selectedOrder.amount)}</p>
+              </div>
+              <div className="rounded-xl bg-slate-50 p-4 dark:bg-[#0F172A]">
+                <span className="text-xs text-slate-500 dark:text-slate-400">Escrow status</span>
+                <p className="mt-1 font-bold text-black dark:text-white">{statusLabels[selectedOrder.status]}</p>
+              </div>
+            </div>
+
+            <div className="space-y-3 text-sm">
+              <div>
+                <span className="text-slate-500 dark:text-slate-400">Buyer account ID</span>
+                <p className="break-all font-medium text-black dark:text-white">{selectedOrder.buyerId}</p>
+              </div>
+              <div>
+                <span className="text-slate-500 dark:text-slate-400">Proforma reference</span>
+                <p className="break-all font-medium text-black dark:text-white">{selectedOrder.proformaId}</p>
+              </div>
+              <div>
+                <span className="text-slate-500 dark:text-slate-400">Payment method</span>
+                <p className="font-medium text-black dark:text-white">{selectedOrder.paymentRail || "Not specified"}</p>
+              </div>
+              <div>
+                <span className="text-slate-500 dark:text-slate-400">Backend escrow status</span>
+                <p className="font-medium text-black dark:text-white">{selectedOrder.escrowStatus}</p>
+              </div>
+            </div>
+
+            <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+              Product line items and invoice details are not currently included in the seller orders API response. This view displays only information returned by the backend. No invoice or dispatch action has been submitted.
+            </p>
+
+            <div className="flex justify-end border-t border-gray-200 pt-4 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={closeInvoice}
+                className="rounded-xl bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#1D4ED8]"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
