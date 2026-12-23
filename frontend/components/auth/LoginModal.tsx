@@ -1,9 +1,9 @@
-﻿
+
 "use client";
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   apiRequest,
   saveAccessToken,
@@ -41,6 +41,7 @@ type LoginApiResponse = {
 
 export default function LoginModal() {
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
@@ -88,7 +89,8 @@ export default function LoginModal() {
     } else if (role === "admin") {
       router.replace("/internal-ops");
     } else {
-      router.replace("/");
+      const returnTo = searchParams.get("returnTo");
+      router.replace(returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : "/");
     }
 
   } catch (error) {

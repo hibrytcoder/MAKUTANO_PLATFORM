@@ -152,7 +152,6 @@ export default function BuyerInvoicePage({ invoiceId }: { invoiceId: string }) {
       <MarketplaceHeader />
 
 
-      <div className="h-30"/>
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
         <Link
           href="/buyer/orders"

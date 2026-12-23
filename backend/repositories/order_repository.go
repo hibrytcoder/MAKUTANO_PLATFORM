@@ -65,7 +65,10 @@ func (r *OrderRepository) FindBySeller(sellerID uuid.UUID) ([]models.Order, erro
 	var orders []models.Order
 
 	err := r.DB.Model(&models.Order{}).
-		Select("orders.*, buyer.full_name AS buyer_name").
+		Select(`orders.*, buyer.full_name AS buyer_name,
+                COALESCE((SELECT string_agg(oi.product_name, ', ' ORDER BY oi.created_at)
+                          FROM order_items oi
+                          WHERE oi.order_id = orders.id), '') AS product_names`).
 		Joins("INNER JOIN users AS buyer ON buyer.id = orders.buyer_id").
 		Where("orders.seller_id = ?", sellerID).
 		Find(&orders).Error

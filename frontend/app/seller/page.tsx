@@ -1,4 +1,4 @@
-﻿
+
 "use client";
 
 import { useEffect, useState } from "react";
@@ -47,6 +47,7 @@ type Order = {
   id: string;
   orderCode: string;
   buyer: string;
+  productNames: string;
   description: string;
   amount: number;
   time: string;
@@ -66,6 +67,7 @@ type OrderApi = {
   buyer_id: string;
   transporter_id: string | null;
   buyer_name: string;
+  product_names: string;
   payment_rail: string | null;
   status: string;
   escrow_status: string;
@@ -345,6 +347,7 @@ export default function SellerDashboardPage() {
               id: item.id,
               orderCode: item.order_code,
               buyer: item.buyer_name || "Name unavailable",
+              productNames: item.product_names || "Product details unavailable",
               description: "Order reference: " + item.order_code,
               amount: Number(item.gross_amount_tzs || 0),
               time: item.created_at
@@ -1780,6 +1783,10 @@ const sidebarItems = [
               </div>
             )}
 
+
+          </div>
+        </div>
+
             {/* External Buyer Orders */}
             <section
               id="external-orders"
@@ -1828,11 +1835,12 @@ const sidebarItems = [
                 </p>
               )}
               <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left">
+                <table className="w-full min-w-[1000px] border-collapse text-left">
                   <thead>
                     <tr className="border-b border-gray-200 text-[12px] font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-700/70 dark:text-slate-400">
-                      <th className="py-3 pr-4">Order ID & Received Time</th>
-                      <th className="py-3 pr-4">Buyer & Product Type</th>
+                      <th className="min-w-[190px] py-3 pr-4">Order ID / Received</th>
+                      <th className="py-3 pr-4">Buyer</th>
+                      <th className="w-[30%] min-w-[260px] py-3 pr-4">Product Name</th>
                       <th className="py-3 pr-4">Order Amount</th>
                       <th className="py-3 pr-4">Status</th>
                       <th className="py-3 text-right">Action</th>
@@ -1842,22 +1850,21 @@ const sidebarItems = [
                   <tbody className="divide-y divide-gray-200 text-[13px] tabular-nums dark:divide-slate-800">
                     {visibleOrders.map((order) => (
                       <tr key={order.orderCode}>
-                        <td className="py-3.5 pr-4">
-                          <span className="block font-semibold text-black dark:text-white">
+                        <td className="min-w-[190px] whitespace-nowrap py-3.5 pr-4">
+                          <div className="font-semibold text-black dark:text-white">
                             {order.id}
-                          </span>
-                          <span className="text-slate-500 dark:text-slate-400">
+                          </div>
+                          <div className="mt-1 text-[12px] text-slate-500 dark:text-slate-400">
                             {order.time}
-                          </span>
+                          </div>
                         </td>
 
-                        <td className="py-3.5 pr-4">
-                          <span className="block font-semibold text-black dark:text-white">
-                            {order.buyer}
-                          </span>
-                          <span className="text-slate-600 dark:text-slate-300">
-                            {order.description}
-                          </span>
+                        <td className="py-3.5 pr-4 font-semibold text-black dark:text-white">
+                          {order.buyer}
+                        </td>
+
+                        <td className="max-w-[420px] whitespace-normal break-words py-3.5 pr-4 text-slate-600 dark:text-slate-300">
+                          {order.productNames}
                         </td>
 
                         <td className="whitespace-nowrap py-3.5 pr-4 font-semibold text-black dark:text-white">
@@ -1946,7 +1953,7 @@ const sidebarItems = [
                     {visibleOrders.length === 0 && (
                       <tr>
                         <td
-                          colSpan={5}
+                          colSpan={6}
                           className="py-10 text-center text-[13px] text-slate-500 dark:text-slate-400"
                         >
                           No orders found in this category.
@@ -1957,8 +1964,6 @@ const sidebarItems = [
                 </table>
               </div>
             </section>
-          </div>
-        </div>
       </main>
 
       {/* Order Details Modal */}

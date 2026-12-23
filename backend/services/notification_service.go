@@ -138,3 +138,93 @@ func (s *NotificationService) NotifyAdminsDeliveryConfirmed(
 
 	return nil
 }
+
+func (s *NotificationService) NotifyAdminsSupplierApplication(supplier *models.SupplierProfile) error {
+	if s == nil || s.Repo == nil || s.UserRepo == nil {
+		return errors.New("admin notification service is not configured")
+	}
+	if supplier == nil || supplier.ID == uuid.Nil {
+		return errors.New("valid supplier application is required")
+	}
+
+	admins, err := s.UserRepo.FindAdmins()
+	if err != nil {
+		return err
+	}
+	if len(admins) == 0 {
+		return errors.New("no administrator accounts were found")
+	}
+
+	for _, admin := range admins {
+		notification := &models.Notification{
+			UserID:           admin.ID,
+			Type:             "supplier_application_submitted",
+			Title:            "New supplier application",
+			Body:             "A new supplier application has been submitted by " + supplier.CompanyName + ". Review the application in the admin dashboard.",
+			DeduplicationKey: "supplier_application_submitted:" + supplier.ID.String() + ":" + admin.ID.String(),
+		}
+		if err := s.Repo.Create(notification); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *NotificationService) NotifyAdminsTransporterApplication(transporter *models.TransporterProfile) error {
+	if s == nil || s.Repo == nil || s.UserRepo == nil {
+		return errors.New("admin notification service is not configured")
+	}
+	if transporter == nil || transporter.ID == uuid.Nil {
+		return errors.New("valid transporter application is required")
+	}
+
+	admins, err := s.UserRepo.FindAdmins()
+	if err != nil {
+		return err
+	}
+	if len(admins) == 0 {
+		return errors.New("no administrator accounts were found")
+	}
+
+	for _, admin := range admins {
+		notification := &models.Notification{
+			UserID:           admin.ID,
+			Type:             "transporter_application_submitted",
+			Title:            "New transporter application",
+			Body:             "A new transporter application has been submitted by " + transporter.CompanyName + ". Review the application in the admin dashboard.",
+			DeduplicationKey: "transporter_application_submitted:" + transporter.ID.String() + ":" + admin.ID.String(),
+		}
+		if err := s.Repo.Create(notification); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *NotificationService) NotifyApplicationDecision(userID uuid.UUID, applicationType, companyName, decision, reason string) error {
+	if s == nil || s.Repo == nil {
+		return errors.New("notification service is not configured")
+	}
+	if userID == uuid.Nil {
+		return errors.New("valid applicant user ID is required")
+	}
+	applicationType = strings.TrimSpace(applicationType)
+	decision = strings.ToLower(strings.TrimSpace(decision))
+	if (applicationType != "supplier" && applicationType != "transporter") || (decision != "approved" && decision != "rejected") {
+		return errors.New("invalid application decision")
+	}
+	title := "Application " + decision
+	body := "Your " + applicationType + " application for " + companyName + " has been " + decision + "."
+	if decision == "approved" {
+		body += " Your account privileges have been activated. Please log in again."
+	} else if strings.TrimSpace(reason) != "" {
+		body += " Reason: " + strings.TrimSpace(reason)
+	}
+	return s.Repo.ReplaceApplicationDecision(&models.Notification{
+		UserID:           userID,
+		Type:             applicationType + "_application_" + decision,
+		Title:            title,
+		Body:             body,
+		DeduplicationKey: applicationType + "_application_" + decision + ":" + userID.String(),
+	}, applicationType)
+}

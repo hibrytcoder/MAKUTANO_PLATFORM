@@ -21,6 +21,8 @@ type TransporterProfile struct {
 	SettlementProvider *string        `json:"settlement_provider"`
 	SettlementPhone    *string        `json:"settlement_phone"`
 	IsVerified         bool           `gorm:"not null;default:false" json:"is_verified"`
+	ApplicationStatus  string         `gorm:"type:text;not null;default:pending" json:"application_status"`
+	RejectionReason    *string        `gorm:"type:text" json:"rejection_reason,omitempty"`
 	VerifiedBy         *uuid.UUID     `gorm:"type:uuid" json:"verified_by"`
 	VerifiedAt         *time.Time     `json:"verified_at"`
 }

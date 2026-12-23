@@ -19,6 +19,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	userRepo := repositories.NewUserRepository(db)
 	supplierRepo := repositories.NewSupplierRepository(db)
 	transporterRepo := repositories.NewTransporterRepository(db)
+	accountMiddleware := middleware.DatabaseAccountMiddleware(userRepo, supplierRepo, transporterRepo)
 	productRepo := repositories.NewProductRepository(db)
 	productImageRepo := repositories.NewProductImageRepository(db)
 	transportRepo := repositories.NewTransportRepository(db)
@@ -41,8 +42,9 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 
 	authService := services.NewAuthService(userRepo)
 	userService := services.NewUserService(userRepo)
-	supplierService := services.NewSupplierService(supplierRepo, userRepo)
-	transporterService := services.NewTransporterService(transporterRepo, userRepo)
+	notificationService := services.NewNotificationService(notificationRepo, userRepo)
+	supplierService := services.NewSupplierService(supplierRepo, userRepo, notificationService)
+	transporterService := services.NewTransporterService(transporterRepo, userRepo, notificationService)
 	productService := services.NewProductService(productRepo, supplierRepo, productImageRepo)
 	productImageService := services.NewProductImageService(productImageRepo)
 	transportService := services.NewTransportService(transportRepo)
@@ -55,7 +57,6 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	auditLogService := services.NewAuditLogService(auditLogRepo)
 	platformFeeService := services.NewPlatformFeeService(platformFeeRepo)
 	transportInvoiceService := services.NewTransportInvoiceService(transportInvoiceRepo, transporterRepo)
-	notificationService := services.NewNotificationService(notificationRepo, userRepo)
 	proofService := services.NewProofOfDeliveryService(proofRepo, orderRepo, notificationService)
 	orderDeliveryService := services.NewOrderDeliveryService(
 		orderDeliveryRepo,
@@ -97,7 +98,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	api := router.Group("/api/v1")
 
 	notifications := api.Group("/notifications")
-	notifications.Use(middleware.AuthMiddleware())
+	notifications.Use(middleware.AuthMiddleware(), accountMiddleware)
 	{
 		notifications.GET("", notificationController.List)
 		notifications.GET("/unread-count", notificationController.UnreadCount)
@@ -132,28 +133,28 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 		// Only suppliers can manage products
 		products.POST(
 			"",
-			middleware.AuthMiddleware(),
+			middleware.AuthMiddleware(), accountMiddleware,
 			middleware.RoleMiddleware("supplier"),
 			productController.Create,
 		)
 
 		products.PUT(
 			"/id/:id",
-			middleware.AuthMiddleware(),
+			middleware.AuthMiddleware(), accountMiddleware,
 			middleware.RoleMiddleware("supplier"),
 			productController.Update,
 		)
 
 		products.DELETE(
 			"/id/:id",
-			middleware.AuthMiddleware(),
+			middleware.AuthMiddleware(), accountMiddleware,
 			middleware.RoleMiddleware("supplier"),
 			productController.Delete,
 		)
 
 		products.PATCH(
 			"/id/:id/availability",
-			middleware.AuthMiddleware(),
+			middleware.AuthMiddleware(), accountMiddleware,
 			middleware.RoleMiddleware("supplier"),
 			productController.UpdateAvailability,
 		)
@@ -163,10 +164,10 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	// =====================================
 
 	users := api.Group("/users")
-	users.Use(middleware.AuthMiddleware())
+	users.Use(middleware.AuthMiddleware(), accountMiddleware)
 	{
 		users.GET("", userController.GetAll)
-		users.GET("/messaging-recipients", middleware.AuthMiddleware(), userController.GetMessagingRecipients)
+		users.GET("/messaging-recipients", middleware.AuthMiddleware(), accountMiddleware, userController.GetMessagingRecipients)
 		users.GET("/:id", userController.GetByID)
 	}
 
@@ -177,21 +178,30 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	suppliers := api.Group("/suppliers")
 	{
 		suppliers.GET("", supplierController.GetAll)
-		suppliers.GET("/admin/applications", middleware.AuthMiddleware(), middleware.RoleMiddleware("admin"), supplierController.GetAdminApplications)
-		suppliers.GET("/me", middleware.AuthMiddleware(), supplierController.GetMyApplication)
+		suppliers.GET("/admin/applications", middleware.AuthMiddleware(), accountMiddleware, middleware.RoleMiddleware("admin"), supplierController.GetAdminApplications)
+		suppliers.GET("/me", middleware.AuthMiddleware(), accountMiddleware, supplierController.GetMyApplication)
+		suppliers.PATCH("/me/resubmit", middleware.AuthMiddleware(), accountMiddleware, supplierController.Resubmit)
 		suppliers.GET("/:id", supplierController.GetByID)
 
-		suppliers.POST("", middleware.AuthMiddleware(), supplierController.Create)
+		suppliers.POST("", middleware.AuthMiddleware(), accountMiddleware, supplierController.Create)
 
 		suppliers.PATCH(
 			"/:id/approve",
-			middleware.AuthMiddleware(),
+			middleware.AuthMiddleware(), accountMiddleware,
 			middleware.RoleMiddleware("admin"),
 			supplierController.Approve,
 		)
+
+		suppliers.PATCH(
+			"/:id/reject",
+			middleware.AuthMiddleware(), accountMiddleware,
+			middleware.RoleMiddleware("admin"),
+			supplierController.Reject,
+		)
+
+		// =====================================
 	}
 
-	// =====================================
 	// 9. TRANSPORTERS
 	// =====================================
 
@@ -199,28 +209,40 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	{
 		// Public routes
 		transporters.GET("", transporterController.GetAll)
-		transporters.GET("/admin/applications", middleware.AuthMiddleware(), middleware.RoleMiddleware("admin"), transporterController.GetAdminApplications)
+		transporters.GET("/admin/applications", middleware.AuthMiddleware(), accountMiddleware, middleware.RoleMiddleware("admin"), transporterController.GetAdminApplications)
 		transporters.GET("/:id", transporterController.GetByID)
 
 		// Authenticated routes
 		transporters.GET(
 			"/me",
-			middleware.AuthMiddleware(),
+			middleware.AuthMiddleware(), accountMiddleware,
 			transporterController.GetMyApplication,
+		)
+		transporters.PATCH(
+			"/me/resubmit",
+			middleware.AuthMiddleware(), accountMiddleware,
+			transporterController.Resubmit,
 		)
 
 		transporters.POST(
 			"",
-			middleware.AuthMiddleware(),
+			middleware.AuthMiddleware(), accountMiddleware,
 			transporterController.Create,
 		)
 
 		// Administrator approval
 		transporters.PATCH(
 			"/:id/approve",
-			middleware.AuthMiddleware(),
+			middleware.AuthMiddleware(), accountMiddleware,
 			middleware.RoleMiddleware("admin"),
 			transporterController.Approve,
+		)
+
+		transporters.PATCH(
+			"/:id/reject",
+			middleware.AuthMiddleware(), accountMiddleware,
+			middleware.RoleMiddleware("admin"),
+			transporterController.Reject,
 		)
 	}
 
@@ -232,10 +254,10 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	{
 		productImages.GET("/product/:productID", productImageController.GetByProduct)
 
-		productImages.POST("/upload", middleware.AuthMiddleware(), productImageController.Upload)
+		productImages.POST("/upload", middleware.AuthMiddleware(), accountMiddleware, middleware.RoleMiddleware("supplier"), productImageController.Upload)
 
-		productImages.POST("", middleware.AuthMiddleware(), productImageController.Create)
-		productImages.DELETE("/id/:id", middleware.AuthMiddleware(), productImageController.Delete)
+		productImages.POST("", middleware.AuthMiddleware(), accountMiddleware, middleware.RoleMiddleware("supplier"), productImageController.Create)
+		productImages.DELETE("/id/:id", middleware.AuthMiddleware(), accountMiddleware, middleware.RoleMiddleware("supplier"), productImageController.Delete)
 	}
 
 	// =====================================
@@ -256,7 +278,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 
 			"/upload-image",
 
-			middleware.AuthMiddleware(),
+			middleware.AuthMiddleware(), accountMiddleware,
 
 			middleware.RoleMiddleware("transporter"),
 
@@ -266,7 +288,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 		// Only verified transporters can view their services
 		transports.GET(
 			"/my-services",
-			middleware.AuthMiddleware(),
+			middleware.AuthMiddleware(), accountMiddleware,
 			middleware.RoleMiddleware("transporter"),
 			transportController.GetMyServices,
 		)
@@ -274,21 +296,21 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 		// Only transporters can create services
 		transports.POST(
 			"",
-			middleware.AuthMiddleware(),
+			middleware.AuthMiddleware(), accountMiddleware,
 			middleware.RoleMiddleware("transporter"),
 			transportController.Create,
 		)
 
 		// Transporter service listing lifecycle
-		transports.PUT("/id/:id", middleware.AuthMiddleware(), middleware.RoleMiddleware("transporter"), transportController.Update)
-		transports.PATCH("/id/:id/submit", middleware.AuthMiddleware(), middleware.RoleMiddleware("transporter"), transportController.Submit)
-		transports.PATCH("/id/:id/publish", middleware.AuthMiddleware(), middleware.RoleMiddleware("transporter"), transportController.Publish)
+		transports.PUT("/id/:id", middleware.AuthMiddleware(), accountMiddleware, middleware.RoleMiddleware("transporter"), transportController.Update)
+		transports.PATCH("/id/:id/submit", middleware.AuthMiddleware(), accountMiddleware, middleware.RoleMiddleware("transporter"), transportController.Submit)
+		transports.PATCH("/id/:id/publish", middleware.AuthMiddleware(), accountMiddleware, middleware.RoleMiddleware("transporter"), transportController.Publish)
 
-		transports.PATCH("/id/:id/availability", middleware.AuthMiddleware(), middleware.RoleMiddleware("transporter"), transportController.SetAvailability)
+		transports.PATCH("/id/:id/availability", middleware.AuthMiddleware(), accountMiddleware, middleware.RoleMiddleware("transporter"), transportController.SetAvailability)
 
 		// Administrator service listing review
-		transports.GET("/pending", middleware.AuthMiddleware(), middleware.RoleMiddleware("admin"), transportController.GetPending)
-		transports.PATCH("/id/:id/review", middleware.AuthMiddleware(), middleware.RoleMiddleware("admin"), transportController.Review)
+		transports.GET("/pending", middleware.AuthMiddleware(), accountMiddleware, middleware.RoleMiddleware("admin"), transportController.GetPending)
+		transports.PATCH("/id/:id/review", middleware.AuthMiddleware(), accountMiddleware, middleware.RoleMiddleware("admin"), transportController.Review)
 	}
 
 	// =====================================
@@ -296,7 +318,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	// =====================================
 
 	proformas := api.Group("/proformas")
-	proformas.Use(middleware.AuthMiddleware())
+	proformas.Use(middleware.AuthMiddleware(), accountMiddleware)
 	{
 		proformas.GET("/id/:id", proformaController.GetByID)
 		proformas.GET("/id/:id/items", middleware.RoleMiddleware("buyer"), proformaController.GetItems)
@@ -316,13 +338,13 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	api.POST("/payments/webhook", paymentController.Webhook)
 
 	payments := api.Group("/payments")
-	payments.Use(middleware.AuthMiddleware(), middleware.RoleMiddleware("buyer"))
+	payments.Use(middleware.AuthMiddleware(), accountMiddleware, middleware.RoleMiddleware("buyer"))
 	{
 		payments.POST("/initiate", paymentController.Initiate)
 		payments.POST("/test-complete", paymentController.CompleteTest)
 	}
 	orders := api.Group("/orders")
-	orders.Use(middleware.AuthMiddleware())
+	orders.Use(middleware.AuthMiddleware(), accountMiddleware)
 	{
 		orders.POST("", middleware.RoleMiddleware("buyer"), orderController.Create)
 		orders.GET("/id/:id", middleware.RoleMiddleware("buyer"), orderController.GetByID)
@@ -339,7 +361,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	// =====================================
 	// TRANSPORT INVOICES - VERIFIED TRANSPORTERS
 	transportInvoices := api.Group("/transport-invoices")
-	transportInvoices.Use(middleware.AuthMiddleware(), middleware.RoleMiddleware("transporter"))
+	transportInvoices.Use(middleware.AuthMiddleware(), accountMiddleware, middleware.RoleMiddleware("transporter"))
 	{
 		transportInvoices.POST("/orders/:orderId", transportInvoiceController.Create)
 		transportInvoices.GET("", transportInvoiceController.GetMine)
@@ -349,7 +371,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	// =====================================
 
 	milestones := api.Group("/order-milestones")
-	milestones.Use(middleware.AuthMiddleware())
+	milestones.Use(middleware.AuthMiddleware(), accountMiddleware)
 	{
 		milestones.GET("/order/:orderID", orderMilestoneController.GetByOrder)
 		milestones.PUT("/id/:id", orderMilestoneController.Update)
@@ -360,7 +382,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	// =====================================
 
 	deliveries := api.Group("/deliveries")
-	deliveries.Use(middleware.AuthMiddleware())
+	deliveries.Use(middleware.AuthMiddleware(), accountMiddleware)
 	{
 		deliveries.POST("/order/:orderID/prepare", orderDeliveryController.Prepare)
 		deliveries.GET("/order/:orderID", orderDeliveryController.Get)
@@ -368,7 +390,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	}
 
 	proofs := api.Group("/proof-of-delivery")
-	proofs.Use(middleware.AuthMiddleware())
+	proofs.Use(middleware.AuthMiddleware(), accountMiddleware)
 	{
 		proofs.POST("/order/:orderID", proofController.Create)
 		proofs.GET("/order/:orderID", proofController.GetByOrder)
@@ -379,7 +401,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	// =====================================
 
 	messages := api.Group("/messages")
-	messages.Use(middleware.AuthMiddleware())
+	messages.Use(middleware.AuthMiddleware(), accountMiddleware)
 	{
 
 		messages.GET("/threads", messagingController.ListThreads)
@@ -398,10 +420,10 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 		advertisements.GET("/active", advertisementController.GetActive)
 
 		// Authenticated advertisement operations
-		advertisements.POST("", middleware.AuthMiddleware(), advertisementController.Create)
-		advertisements.GET("", middleware.AuthMiddleware(), advertisementController.GetAll)
-		advertisements.GET("/id/:id", middleware.AuthMiddleware(), advertisementController.GetByID)
-		advertisements.PUT("/id/:id", middleware.AuthMiddleware(), advertisementController.Update)
+		advertisements.POST("", middleware.AuthMiddleware(), accountMiddleware, advertisementController.Create)
+		advertisements.GET("", middleware.AuthMiddleware(), accountMiddleware, advertisementController.GetAll)
+		advertisements.GET("/id/:id", middleware.AuthMiddleware(), accountMiddleware, advertisementController.GetByID)
+		advertisements.PUT("/id/:id", middleware.AuthMiddleware(), accountMiddleware, advertisementController.Update)
 	}
 
 	// =====================================
@@ -411,7 +433,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	// ADMIN DASHBOARD - ADMIN ONLY
 	adminDashboard := api.Group("/admin/dashboard")
 	adminDashboard.Use(
-		middleware.AuthMiddleware(),
+		middleware.AuthMiddleware(), accountMiddleware,
 		middleware.RoleMiddleware("admin"),
 	)
 	{
@@ -428,7 +450,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	// PLATFORM FEE SETTINGS - ADMIN ONLY
 	platformFees := api.Group("/platform-fees")
 	platformFees.Use(
-		middleware.AuthMiddleware(),
+		middleware.AuthMiddleware(), accountMiddleware,
 		middleware.RoleMiddleware("admin"),
 	)
 	{
@@ -439,7 +461,7 @@ func SetupRoutes(router *gin.Engine, db *gorm.DB, paymentProvider services.Payme
 	// AUDIT LOGS - ADMIN ONLY
 	auditLogs := api.Group("/audit-logs")
 	auditLogs.Use(
-		middleware.AuthMiddleware(),
+		middleware.AuthMiddleware(), accountMiddleware,
 		middleware.RoleMiddleware("admin"),
 	)
 	{

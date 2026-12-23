@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import {
   createContext,
@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import type { CartItem } from "@/components/cart/CartPopup";
+import { getAuthUser } from "@/src/lib/api";
 
 export type MakutanoniCartItem = CartItem & {
   supplierId: string;
@@ -26,35 +27,51 @@ const CartContext = createContext<CartContextType | undefined>(undefined);
 
 const STORAGE_KEY = "Makutanoni_cart";
 
+function getCartStorageKey(): string | null {
+  const user = getAuthUser();
+  return user?.role?.toLowerCase() === "buyer" ? `${STORAGE_KEY}_${user.id}` : null;
+}
+
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<MakutanoniCartItem[]>([]);
   const [isHydrated, setIsHydrated] = useState(false);
+  const [storageKey, setStorageKey] = useState<string | null>(null);
 
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-
-      if (stored) {
-        const parsed = JSON.parse(stored);
-
-        if (Array.isArray(parsed)) {
-          setItems(parsed);
-        }
+    function syncCart() {
+      const key = getCartStorageKey();
+      setStorageKey(key);
+      if (!key) {
+        setItems([]);
+        setIsHydrated(true);
+        return;
       }
-    } catch {
-      localStorage.removeItem(STORAGE_KEY);
-    } finally {
+      try {
+        const stored = localStorage.getItem(key);
+        const parsed = stored ? JSON.parse(stored) : [];
+        setItems(Array.isArray(parsed) ? parsed : []);
+      } catch {
+        localStorage.removeItem(key);
+        setItems([]);
+      }
       setIsHydrated(true);
     }
+    window.addEventListener("auth-change", syncCart);
+    window.addEventListener("storage", syncCart);
+    syncCart();
+    return () => {
+      window.removeEventListener("auth-change", syncCart);
+      window.removeEventListener("storage", syncCart);
+    };
   }, []);
 
   useEffect(() => {
-    if (!isHydrated) return;
-
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-  }, [items, isHydrated]);
+    if (!isHydrated || !storageKey) return;
+    localStorage.setItem(storageKey, JSON.stringify(items));
+  }, [items, isHydrated, storageKey]);
 
   function addToCart(item: MakutanoniCartItem): boolean {
+    if (!storageKey) return false;
     const existingSupplier = items[0]?.supplierId;
 
     if (existingSupplier && existingSupplier !== item.supplierId) {

@@ -12,6 +12,7 @@ type Order struct {
 	ProformaID               *uuid.UUID `gorm:"type:uuid;unique" json:"proforma_id"`
 	BuyerID                  uuid.UUID  `gorm:"type:uuid;not null" json:"buyer_id"`
 	BuyerName                string     `gorm:"->;-:migration" json:"buyer_name"`
+	ProductNames             string     `gorm:"->;-:migration" json:"product_names"`
 	SellerID                 uuid.UUID  `gorm:"type:uuid;not null" json:"seller_id"`
 	TransporterID            *uuid.UUID `gorm:"type:uuid" json:"transporter_id"`
 	PaymentRail              *string    `gorm:"type:payment_rail_enum" json:"payment_rail"`

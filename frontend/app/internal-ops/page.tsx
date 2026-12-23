@@ -1,9 +1,18 @@
-﻿'use client';
+'use client';
 
 import React, { useMemo, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTheme } from '@teispace/next-themes';
 import { apiRequest, getAccessToken, getAuthUser, clearAuth } from '@/src/lib/api';
+
+type AdminNotificationRecord = {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  read_at: string | null;
+  created_at: string;
+};
 
 type NavKey = 'overview' | 'verifications' | 'escrow' | 'ads-banners' | 'transport-approvals' | 'audit-logs';
 type RangeKey = '7D' | '30D' | '90D';
@@ -63,6 +72,7 @@ interface EscrowRow {
   ownerFee: string;
   sellerSplit: string;
   fleetSplit: string;
+  buyerName: string;
   supplierName: string;
   grossAmountTzs: number;
   platformFeeTzs: number;
@@ -169,7 +179,7 @@ const DEFAULT_AD_IMAGE =
 const INITIAL_ADS: AdCampaign[] = [
   {
     id: '1',
-    title: 'Twiga Cement Bulk Dispatch ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Q4',
+    title: 'Twiga Cement Bulk Dispatch',
     copy: 'Order 100+ bags direct from Wazo Hill Depot with verified 20T flatbed dispatch.',
     mediaType: 'Banner Image',
     targetScreen: 'Marketplace Home Hero',
@@ -184,7 +194,7 @@ const INITIAL_ADS: AdCampaign[] = [
   },
   {
     id: '2',
-    title: 'Pwani Heavy Haulage ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Dar to Dodoma',
+    title: 'Pwani Heavy Haulage - Dar to Dodoma',
     copy: 'Dedicated 20T & 30T tipper corridor availability with instant escrow protection.',
     mediaType: 'Video Ad',
     targetScreen: 'Orders & Proforma Screen',
@@ -235,42 +245,41 @@ const AUDIT_LOGS: AuditLogEntry[] = [
     timestamp: '2026-12-10 14:28',
     operator: 'System Controller',
     action: 'Scheduled In-Platform Ad Banner',
-    target: 'Twiga Cement Bulk Dispatch ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Q4',
+    target: 'Twiga Cement Bulk Dispatch',
   },
   {
     id: 'a2',
     timestamp: '2026-12-10 13:52',
     operator: 'System Controller',
     action: 'Released Split Escrow Payout',
-    target: '#SG-2026-5094 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ TZS 5,600,000',
+    target: '#SG-2026-5094 ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ TZS 5,600,000',
   },
   {
     id: 'a3',
     timestamp: '2026-12-10 11:15',
     operator: 'Ops Reviewer #2',
     action: 'Froze Escrow on Shortage Dispute',
-    target: '#SG-2026-5115 ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ #PI-2026-0412',
+    target: '#SG-2026-5115 ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ #PI-2026-0412',
     isAlert: true,
   },
 ];
 
 function formatWindow(startVal: string, endVal: string): string {
   if (!startVal && !endVal) return 'Unscheduled';
-  const fmt = (v: string) => (v ? v.replace('T', ' ') : 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â');
-  return `${fmt(startVal)} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ ${fmt(endVal)}`;
+  const fmt = (v: string) => (v ? v.replace('T', ' ') : 'Not set');
+  return `${fmt(startVal)} to ${fmt(endVal)}`;
 }
 
 function formatShortWindow(startVal: string, endVal: string): string {
   if (!startVal && !endVal) return 'Unscheduled';
   const toLabel = (v: string) => {
-    if (!v) return 'ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â';
+    if (!v) return 'Not set';
     const d = new Date(v);
     if (Number.isNaN(d.getTime())) return v.replace('T', ' ');
     return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
   };
-  return `${toLabel(startVal)} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ ${toLabel(endVal)}, 2026`;
+  return `${toLabel(startVal)} to ${toLabel(endVal)}, 2026`;
 }
-
 export default function AdminOperationsDashboardPage() {
   const router = useRouter();
   const [isAuthorized, setIsAuthorized] = useState(false);
@@ -313,6 +322,8 @@ const darkMode = mounted && resolvedTheme === "dark";
   const [headerSearchQuery, setHeaderSearchQuery] = useState('');
   const [headerSearchOpen, setHeaderSearchOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [savedNotifications, setSavedNotifications] = useState<AdminNotificationRecord[]>([]);
+  const [notificationError, setNotificationError] = useState<string | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [adminProfile, setAdminProfile] = useState<ReturnType<typeof getAuthUser>>(null);
   const [chartRange, setChartRange] = useState<RangeKey>('30D');
@@ -352,7 +363,7 @@ const darkMode = mounted && resolvedTheme === "dark";
 
   // Ad Form State
   const [editingAdId, setEditingAdId] = useState<string | null>(null);
-  const [adTitle, setAdTitle] = useState('Twiga Cement Bulk Dispatch ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Q4');
+  const [adTitle, setAdTitle] = useState('Twiga Cement Bulk Dispatch');
   const [adCopy, setAdCopy] = useState(
     'Order 100+ bags direct from Wazo Hill Depot with verified 20T flatbed dispatch.'
   );
@@ -368,6 +379,39 @@ const darkMode = mounted && resolvedTheme === "dark";
 
 
 
+  useEffect(() => {
+    if (!isAuthorized) return;
+
+    let cancelled = false;
+
+    const loadNotifications = async () => {
+      try {
+        const response = await apiRequest<{
+          success: boolean;
+          data: AdminNotificationRecord[];
+        }>('/notifications');
+
+        if (!cancelled) {
+          setSavedNotifications(response.data ?? []);
+          setNotificationError(null);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setNotificationError(
+            error instanceof Error ? error.message : 'Unable to load admin notifications.'
+          );
+        }
+      }
+    };
+
+    void loadNotifications();
+    const interval = window.setInterval(() => void loadNotifications(), 30000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+    };
+  }, [isAuthorized]);
   // Toast & Modal State
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [modal, setModal] = useState<ModalState>({
@@ -514,6 +558,7 @@ const darkMode = mounted && resolvedTheme === "dark";
           ownerFee: `Owner Fee: ${formatTZS(item.owner_fee_tzs)}`,
           sellerSplit: `Seller: ${formatTZS(item.seller_payout_tzs)}`,
           fleetSplit: `Fleet: ${formatTZS(item.fleet_payout_tzs)}`,
+          buyerName: item.buyer_name || 'Buyer',
           supplierName: item.seller_name || item.seller_company || 'Supplier',
           grossAmountTzs: item.gross_amount_tzs,
           platformFeeTzs: item.owner_fee_tzs,
@@ -734,10 +779,10 @@ const darkMode = mounted && resolvedTheme === "dark";
           applicationId: item.id,
           accountType: 'supplier',
           name: item.company_name,
-          roleLabel: 'Supplier ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢ Construction Materials',
+          roleLabel: 'Supplier ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ Construction Materials',
           badge: 'KYC Pending',
           location: [item.depot_location, item.region].filter(Boolean).join(', ') || 'Location not provided',
-          payoutMethod: item.settlement_method === 'mobile_money' ? (item.settlement_provider || 'Mobile money') + ' Ã¢â‚¬Â¢ Wallet: ' + (item.settlement_phone || 'Not provided') : item.settlement_method === 'bank' ? 'Bank: ' + (item.settlement_bank || 'Not provided') + ' Ã¢â‚¬Â¢ Account: ' + (item.settlement_account || 'Not provided') : 'Settlement details not provided',
+          payoutMethod: item.settlement_method === 'mobile_money' ? (item.settlement_provider || 'Mobile money') + ' ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ Wallet: ' + (item.settlement_phone || 'Not provided') : item.settlement_method === 'bank' ? 'Bank: ' + (item.settlement_bank || 'Not provided') + ' ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ Account: ' + (item.settlement_account || 'Not provided') : 'Settlement details not provided',
           paymentIcon: item.settlement_method === 'mobile_money' ? 'phone_android' : 'account_balance',
           inspectionDetails: [
             `Application type: Supplier`,
@@ -760,12 +805,12 @@ const darkMode = mounted && resolvedTheme === "dark";
           applicationId: item.id,
           accountType: 'transporter',
           name: item.company_name,
-          roleLabel: `Transporter ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢ ${item.fleet_type || 'Fleet details pending'} ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¢ ${item.capacity_tons}T`,
+          roleLabel: `Transporter ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ ${item.fleet_type || 'Fleet details pending'} ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ ${item.capacity_tons}T`,
           badge: 'Fleet Details Pending',
           location: item.primary_corridors?.length
             ? item.primary_corridors.join(', ')
             : 'Corridors not provided',
-          payoutMethod: item.settlement_method === 'mobile_money' ? (item.settlement_provider || 'Mobile money') + ' Ã¢â‚¬Â¢ Wallet: ' + (item.settlement_phone || 'Not provided') : item.settlement_method === 'bank' ? 'Bank: ' + (item.settlement_bank || 'Not provided') + ' Ã¢â‚¬Â¢ Account: ' + (item.settlement_account || 'Not provided') : 'Settlement details not provided',
+          payoutMethod: item.settlement_method === 'mobile_money' ? (item.settlement_provider || 'Mobile money') + ' ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ Wallet: ' + (item.settlement_phone || 'Not provided') : item.settlement_method === 'bank' ? 'Bank: ' + (item.settlement_bank || 'Not provided') + ' ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ Account: ' + (item.settlement_account || 'Not provided') : 'Settlement details not provided',
           paymentIcon: item.settlement_method === 'mobile_money' ? 'phone_android' : 'account_balance',
           inspectionDetails: [
             `Application type: Transporter`,
@@ -828,6 +873,20 @@ const darkMode = mounted && resolvedTheme === "dark";
     if (!isAuthorized) return;
     void loadApprovedAccounts();
   }, [isAuthorized]);
+  // Keep pending and approved account counts synchronized.
+  useEffect(() => {
+    if (!isAuthorized) return;
+
+    const refreshAccountCounts = () => {
+      void loadPendingVerifications();
+      void loadApprovedAccounts();
+    };
+
+    const interval = window.setInterval(refreshAccountCounts, 30000);
+
+    return () => window.clearInterval(interval);
+  }, [isAuthorized]);
+
   const loadPendingTransportServices = async () => {
     setTransportLoading(true);
     setTransportError(null);
@@ -946,6 +1005,11 @@ const darkMode = mounted && resolvedTheme === "dark";
         return updated;
       });
 
+      await Promise.all([
+        loadPendingVerifications(),
+        loadApprovedAccounts(),
+      ]);
+
       triggerToast(
         `${name} approved. They must log in again to receive their updated account role.`
       );
@@ -958,6 +1022,37 @@ const darkMode = mounted && resolvedTheme === "dark";
     }
   };
 
+  const handleRejectAccount = async (id: string, name: string) => {
+    const account = verifications.find((item) => item.id === id);
+    if (!account) return;
+
+    const reason = window.prompt(`Please provide a rejection reason for ${name}:`)?.trim();
+    if (!reason) {
+      if (reason === "") triggerToast("A rejection reason is required.");
+      return;
+    }
+
+    setVerificationActionId(id);
+    setVerificationError(null);
+
+    try {
+      const endpoint = account.accountType === "supplier"
+        ? `/suppliers/${account.applicationId}/reject`
+        : `/transporters/${account.applicationId}/reject`;
+
+      await apiRequest<{ success: boolean; message: string }>(endpoint, {
+        method: "PATCH",
+        body: { reason },
+      });
+
+      await Promise.all([loadPendingVerifications(), loadApprovedAccounts()]);
+      triggerToast(`${name} application rejected. The applicant has been notified.`);
+    } catch (error) {
+      triggerToast(error instanceof Error ? error.message : "Unable to reject this application.");
+    } finally {
+      setVerificationActionId(null);
+    }
+  };
   const filteredEscrowRows = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return escrowRows.filter((row) => {
@@ -982,7 +1077,7 @@ const darkMode = mounted && resolvedTheme === "dark";
 
   const resetAdFormToDefault = () => {
     setEditingAdId(null);
-    setAdTitle('Twiga Cement Bulk Dispatch ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Q4');
+    setAdTitle('Twiga Cement Bulk Dispatch');
     setAdCopy('Order 100+ bags direct from Wazo Hill Depot with verified 20T flatbed dispatch.');
     setAdMediaType('Banner Image');
     setAdTargetScreen('Marketplace Home Hero');
@@ -1166,14 +1261,14 @@ const darkMode = mounted && resolvedTheme === "dark";
       title: item.accountType === 'supplier'
         ? 'Supplier application needs verification'
         : 'Transporter application needs verification',
-      description: `${item.name} Ãƒâ€šÃ‚Â· ${item.badge}`,
+      description: `${item.name} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${item.badge}`,
       nav: 'verifications' as NavKey,
       icon: 'fact_check',
     })),
     ...pendingTransportServices.map((item) => ({
       id: `transport:${item.id}`,
       title: 'Transport listing awaits review',
-      description: `${item.title} Ãƒâ€šÃ‚Â· ${item.vehicle_type}`,
+      description: `${item.title} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${item.vehicle_type}`,
       nav: 'transport-approvals' as NavKey,
       icon: 'local_shipping',
     })),
@@ -1182,7 +1277,7 @@ const darkMode = mounted && resolvedTheme === "dark";
       .map((row) => ({
         id: `dispute:${row.id}`,
         title: 'Escrow dispute needs review',
-        description: `${row.orderId} Ãƒâ€šÃ‚Â· ${row.statusLabel}`,
+        description: `${row.orderId} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${row.statusLabel}`,
         nav: 'escrow' as NavKey,
         icon: 'gavel',
       })),
@@ -1209,7 +1304,7 @@ const darkMode = mounted && resolvedTheme === "dark";
         globalSearchResults.push({
           id: `order:${row.id}`,
           title: row.orderId,
-          description: `${row.invoiceId} Ãƒâ€šÃ‚Â· ${row.statusLabel}`,
+          description: `${row.invoiceId} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${row.statusLabel}`,
           nav: 'escrow',
         });
       }
@@ -1227,7 +1322,7 @@ const darkMode = mounted && resolvedTheme === "dark";
         globalSearchResults.push({
           id: `application:${item.id}`,
           title: item.name,
-          description: `${item.roleLabel} Ãƒâ€šÃ‚Â· ${item.badge}`,
+          description: `${item.roleLabel} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· ${item.badge}`,
           nav: 'verifications',
         });
       }
@@ -1244,7 +1339,7 @@ const darkMode = mounted && resolvedTheme === "dark";
         globalSearchResults.push({
           id: `transport-search:${item.id}`,
           title: item.title,
-          description: `${item.vehicle_type} Ãƒâ€šÃ‚Â· Awaiting approval`,
+          description: `${item.vehicle_type} ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· Awaiting approval`,
           nav: 'transport-approvals',
         });
       }
@@ -1599,7 +1694,7 @@ t              search
           <aside
             id="opsSidebar"
             className={`${
-              mobileSidebarOpen ? 'flex fixed inset-y-16 left-0 z-40' : 'hidden'
+              mobileSidebarOpen ? 'flex flex-col fixed inset-y-16 left-0 z-40' : 'hidden'
             } lg:flex lg:flex-col w-64 shrink-0 border border-white/70 dark:border-white/10 bg-white/55 dark:bg-[#182235]/55 backdrop-blur-xl rounded-2xl p-5 space-y-4 min-h-screen overflow-y-auto`}
           >
             <nav aria-label="Operations navigation" className="space-y-1.5" id="sidebarNav">
@@ -1728,7 +1823,7 @@ t              search
                 {calendarTime}
               </p>
               <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                Dar es Salaam Ã‚Â· EAT (UTC+3)
+                Dar es Salaam ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· EAT (UTC+3)
               </p>
             </section>
 
@@ -1847,7 +1942,7 @@ t              search
                       </div>
                       <div className="space-y-1">
                         <p className="text-[22px] leading-7 font-bold text-slate-900 dark:text-white tabular-nums">
-                          {dashboardLoading ? 'Loading...' : dashboardOverview ? formatTZS(dashboardOverview.escrow.held_amount_tzs) : 'ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â'}
+                          {dashboardLoading ? 'Loading...' : dashboardOverview ? formatTZS(dashboardOverview.escrow.held_amount_tzs) : 'ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â'}
                         </p>
                         <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
                           Across 19 in-transit orders
@@ -1866,7 +1961,7 @@ t              search
                       </div>
                       <div className="space-y-1">
                         <p className="text-[22px] leading-7 font-bold text-slate-900 dark:text-white tabular-nums">
-                          {dashboardLoading ? 'Loading...' : dashboardOverview ? formatTZS(dashboardOverview.payments.successful_amount_tzs) : 'ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â'}
+                          {dashboardLoading ? 'Loading...' : dashboardOverview ? formatTZS(dashboardOverview.payments.successful_amount_tzs) : 'ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â'}
                         </p>
                         <p className="text-xs font-semibold text-blue-600 dark:text-blue-400">
                           {dashboardOverview?.payments.successful_count ?? 0} successful payments
@@ -1904,7 +1999,7 @@ t              search
                       </div>
                       <div className="space-y-1">
                         <p className="text-[22px] leading-7 font-bold text-slate-900 dark:text-white tabular-nums">
-                          {dashboardLoading ? 'Loading...' : dashboardOverview ? dashboardOverview.escrow.disputed_orders : 'ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â'} Cases
+                          {dashboardLoading ? 'Loading...' : dashboardOverview ? dashboardOverview.escrow.disputed_orders : 'ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â'} Cases
                         </p>
                         <p className="text-xs font-semibold text-red-600 dark:text-red-400">
                           Escrow release frozen
@@ -2314,9 +2409,17 @@ t              search
                               </button>
                               <button
                                 type="button"
+                                disabled={verificationActionId === acc.id}
+                                onClick={() => void handleRejectAccount(acc.id, acc.name)}
+                                className="h-9 px-3 rounded-lg border border-red-200 dark:border-red-900 text-xs font-semibold text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-50 transition-colors"
+                              >
+                                {verificationActionId === acc.id ? "Rejecting..." : "Reject"}
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() =>
                                   openModal(
-                                    `KYC & Payout Inspection ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ${acc.name}`,
+                                    `KYC & Payout Inspection ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â ${acc.name}`,
                                     acc.inspectionDetails,
                                     'Close'
                                   )
@@ -2476,7 +2579,7 @@ t              search
                     {/* Right Panel: Escrow Splits & Dispute Resolution Queue */}
                     <div
                       id="escrow"
-                      className="2xl:col-span-8 rounded-2xl border border-white/70 dark:border-white/10 bg-white/55 dark:bg-[#182235]/55 backdrop-blur-xl backdrop-blur-md p-5 space-y-4"
+                      className="2xl:col-span-12 min-w-0 w-full rounded-2xl border border-white/70 dark:border-white/10 bg-white/55 dark:bg-[#182235]/55 backdrop-blur-xl backdrop-blur-md p-5 space-y-4"
                     >
                       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                         <h2 className="text-lg leading-6 font-semibold text-slate-900 dark:text-white">
@@ -2520,6 +2623,12 @@ t              search
                                 Order &amp; Invoice ID
                               </th>
                               <th className="py-3 px-2.5 text-xs font-semibold text-slate-600 dark:text-slate-400">
+                                Buyer Name
+                              </th>
+                              <th className="py-3 px-2.5 text-xs font-semibold text-slate-600 dark:text-slate-400">
+                                Supplier Name
+                              </th>
+                              <th className="py-3 px-2.5 text-xs font-semibold text-slate-600 dark:text-slate-400">
                                 Gross &amp; Owner Fee
                               </th>
                               <th className="py-3 px-2.5 text-xs font-semibold text-slate-600 dark:text-slate-400">
@@ -2536,13 +2645,13 @@ t              search
                           <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
   {escrowLoading ? (
     <tr>
-      <td colSpan={5} className="py-8 px-4 text-center text-slate-500">
+      <td colSpan={7} className="py-8 px-4 text-center text-slate-500">
         Loading escrow records...
       </td>
     </tr>
   ) : escrowError ? (
     <tr>
-      <td colSpan={5} className="py-8 px-4 text-center">
+      <td colSpan={7} className="py-8 px-4 text-center">
         <div className="text-red-600 dark:text-red-400 mb-3">{escrowError}</div>
         <button
           type="button"
@@ -2555,7 +2664,7 @@ t              search
     </tr>
   ) : filteredEscrowRows.length === 0 ? (
     <tr>
-      <td colSpan={5} className="py-8 px-4 text-center text-slate-500">
+      <td colSpan={7} className="py-8 px-4 text-center text-slate-500">
         No escrow records found.
       </td>
     </tr>
@@ -2569,6 +2678,12 @@ t              search
           <div className="text-slate-600 dark:text-slate-400 tabular-nums">
             {row.invoiceId}
           </div>
+        </td>
+        <td className="py-3 px-2.5 align-top">
+          <div className="font-medium text-slate-900 dark:text-white">{row.buyerName}</div>
+        </td>
+        <td className="py-3 px-2.5 align-top">
+          <div className="font-medium text-slate-900 dark:text-white">{row.supplierName}</div>
         </td>
         <td className="py-3 px-2.5 align-top tabular-nums whitespace-nowrap">
           <div className="font-semibold text-slate-900 dark:text-white">{row.gross}</div>
@@ -2681,7 +2796,7 @@ t              search
                           Manage Ad Banner
                         </h1>
                         <span className="px-2.5 py-1 rounded-full text-xs font-semibold tabular-nums bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30">
-                          {activeAdsCount} Active ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ {scheduledAdsCount} Scheduled
+                          {activeAdsCount} Active | {scheduledAdsCount} Scheduled
                         </span>
                       </div>
                       <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -3053,9 +3168,7 @@ t              search
                           {ads.map((campaign) => {
                             const isActiveOrScheduled =
                               campaign.status === 'Active' || campaign.status === 'Scheduled';
-                            const win = formatWindow(campaign.startDate, campaign.endDate).split(
-                              ' ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ '
-                            );
+                            const win = formatWindow(campaign.startDate, campaign.endDate).split(' to ');
                             return (
                               <tr key={campaign.id}>
                                 <td className="py-3.5 px-3 align-top">
@@ -3063,7 +3176,7 @@ t              search
                                     {campaign.title}
                                   </div>
                                   <div className="text-slate-600 dark:text-slate-400">
-                                    {campaign.mediaType} ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ {campaign.internalRoute}
+                                    {campaign.mediaType} | {campaign.internalRoute}
                                   </div>
                                 </td>
                                 <td className="py-3.5 px-3 align-top text-slate-900 dark:text-slate-200 whitespace-nowrap">
@@ -3317,7 +3430,7 @@ t              search
                       </p>
                     </div>
                     <span className="px-3 py-1 rounded-full text-xs font-semibold tabular-nums bg-blue-50 text-blue-600 border border-blue-200 dark:bg-blue-500/15 dark:text-blue-300 dark:border-blue-500/30 self-start sm:self-auto">
-                      Synced ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¢ EAT
+                      Synced ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ EAT
                     </span>
                   </div>
 
@@ -3459,7 +3572,7 @@ t              search
 
                   <div className="rounded-lg border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 p-3">
                     <p className="text-xs font-bold text-amber-800 dark:text-amber-300">
-                      SIMULATION ONLY â€” NO REAL MONEY TRANSFERRED
+                      SIMULATION ONLY ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â NO REAL MONEY TRANSFERRED
                     </p>
                     <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
                       No actual payout was made. Escrow remains held pending the proper release process.
@@ -3499,35 +3612,3 @@ t              search
     </div>
   );
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

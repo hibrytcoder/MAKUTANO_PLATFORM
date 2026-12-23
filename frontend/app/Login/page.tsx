@@ -1,11 +1,10 @@
-import React from 'react'
-import LoginModal from '@/components/auth/LoginModal'
+﻿import React, { Suspense } from "react";
+import LoginModal from "@/components/auth/LoginModal";
 
-
-function page() {
+export default function Page() {
   return (
-    <LoginModal/>
-  )
+    <Suspense fallback={null}>
+      <LoginModal />
+    </Suspense>
+  );
 }
-
-export default page

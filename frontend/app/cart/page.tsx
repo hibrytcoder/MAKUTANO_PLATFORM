@@ -1,4 +1,8 @@
-﻿"use client";
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { getAuthUser } from "@/src/lib/api";
 
 import Link from "next/link";
 import { MarketplaceHeader } from "@/components/layout/MarketplaceHeader";
@@ -17,6 +21,23 @@ const formatPrice = (price: number) =>
   new Intl.NumberFormat("en-TZ").format(price);
 
 export default function CartPage() {
+  const router = useRouter();
+  const [isBuyer, setIsBuyer] = useState(false);
+
+  useEffect(() => {
+    function checkBuyer() {
+      const user = getAuthUser();
+      if (user?.role?.toLowerCase() === "buyer") {
+        setIsBuyer(true);
+      } else {
+        setIsBuyer(false);
+        router.replace(user ? "/" : "/Login?returnTo=/cart");
+      }
+    }
+    checkBuyer();
+    window.addEventListener("auth-change", checkBuyer);
+    return () => window.removeEventListener("auth-change", checkBuyer);
+  }, [router]);
   const {
     items,
     updateQuantity,
@@ -34,7 +55,7 @@ export default function CartPage() {
     0
   );
 
-  if (!isHydrated) {
+  if (!isHydrated || !isBuyer) {
     return (
       <main className="min-h-screen bg-slate-50 dark:bg-slate-950">
         <MarketplaceHeader />

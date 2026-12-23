@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
@@ -227,7 +227,8 @@ export default function CheckoutPage() {
         )}
 
         {createdOrder ? (
-          <section className="space-y-6 rounded-2xl border border-emerald-200 bg-white p-6 shadow-sm dark:border-emerald-900 dark:bg-slate-900 sm:p-8">
+          <section className="space-y-6 rounded-2xl  bg-white p-6
+          shadow-sm dark:bg-slate-900 sm:p-8">
             <div className="flex items-center gap-3 text-emerald-600 dark:text-emerald-400">
               <CheckCircle2 className="h-8 w-8" />
               <div>
@@ -249,7 +250,8 @@ export default function CheckoutPage() {
               </p>
             </div>
 
-            <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/30 dark:text-blue-200">
+            <div className="rounded-xl bg-blue-50 p-4 text-sm text-blue-900
+             dark:bg-blue-950/30 dark:text-blue-200">
               <p className="font-semibold">What happens next?</p>
               <p className="mt-1">
                 The supplier will review your order. If accepted, the supplier
@@ -266,12 +268,13 @@ export default function CheckoutPage() {
             </Link>
           </section>
         ) : !isHydrated ? (
-          <div className="flex items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white p-12 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center justify-center gap-3 rounded-2xl
+           bg-white p-12 dark:border-slate-800 dark:bg-slate-900">
             <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
             <span className="text-sm text-slate-500">Loading your cart...</span>
           </div>
         ) : items.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center dark:border-slate-800 dark:bg-slate-900">
+          <div className="rounded-2xl  bg-white p-10 text-center dark:border-slate-800 dark:bg-slate-900">
             <Package className="mx-auto mb-4 h-12 w-12 text-slate-400" />
             <h2 className="text-xl font-bold">Your cart is empty</h2>
             <p className="mt-2 text-sm text-slate-500">
@@ -288,7 +291,7 @@ export default function CheckoutPage() {
           <form onSubmit={handleSubmitOrder} className="space-y-6">
             <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
               <div className="space-y-6">
-                <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
+                <section className="rounded-2xl  border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6">
                   <div className="mb-5 flex items-center justify-between">
                     <h2 className="text-lg font-bold">Order items</h2>
                     <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-500/10 dark:text-blue-300">
@@ -389,7 +392,7 @@ export default function CheckoutPage() {
                     </option>
                     {transportServices.map((service) => (
                       <option key={service.id} value={service.id}>
-                        {service.title} — {service.corridor_label} —{" "}
+                        {service.title} â€” {service.corridor_label} â€”{" "}
                         {formatTZS(service.rate_tzs)}
                       </option>
                     ))}
@@ -412,7 +415,7 @@ export default function CheckoutPage() {
                       </p>
                       <div className="mt-3 flex flex-wrap justify-between gap-2 text-sm">
                         <span className="text-slate-500">
-                          {selectedTransport.vehicle_type} ·{" "}
+                          {selectedTransport.vehicle_type} Â·{" "}
                           {selectedTransport.capacity_tons} tons
                         </span>
                         <span className="font-semibold">

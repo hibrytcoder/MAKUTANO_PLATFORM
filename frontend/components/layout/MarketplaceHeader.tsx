@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import Image from 'next/image';
 
@@ -32,6 +32,7 @@ import {
   UserRound,
   Menu,
   Upload,
+  Store,
   X,
   ArrowRight,
   ShoppingCart,
@@ -1010,36 +1011,66 @@ export function MarketplaceHeader() {
                           </div>
                         ) : (
                           <div className="max-h-96 overflow-y-auto">
-                            {buyerNotifications.map((notification) => (
-                              <button
-                                key={notification.id}
-                                type="button"
-                                onClick={() => void openBuyerNotification(notification)}
-                                className="block w-full border-b border-slate-100 px-4 py-3 text-left transition hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800"
-                              >
-                                <div className="flex items-start gap-2">
-                                  {!notification.read_at && (
-                                    <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-600" />
+                            {buyerNotifications.map((notification) => {
+                              const applicationAction =
+                                notification.type === "supplier_application_approved"
+                                  ? { label: "Open Supplier Dashboard", href: "/seller" }
+                                  : notification.type === "transporter_application_approved"
+                                    ? { label: "Open Transporter Dashboard", href: "/transporter/services" }
+                                    : notification.type === "supplier_application_rejected"
+                                      ? { label: "Review and Resubmit Application", href: "/application-review?type=supplier" }
+                                      : notification.type === "transporter_application_rejected"
+                                        ? { label: "Review and Resubmit Application", href: "/application-review?type=transporter" }
+                                        : null;
+
+                              return (
+                                <div
+                                  key={notification.id}
+                                  className="border-b border-slate-100 px-4 py-3 dark:border-slate-800"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => void openBuyerNotification(notification)}
+                                    className="block w-full text-left"
+                                  >
+                                    <div className="flex items-start gap-2">
+                                      {!notification.read_at && (
+                                        <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-blue-600" />
+                                      )}
+                                      <div className="min-w-0 flex-1">
+                                        <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                                          {notification.title}
+                                        </p>
+                                        <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                                          {notification.body}
+                                        </p>
+                                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                                          {new Date(notification.created_at).toLocaleString("en-TZ")}
+                                        </p>
+                                        {notification.order_id && (
+                                          <p className="mt-2 text-xs font-semibold text-blue-600 dark:text-blue-400">
+                                            View order tracking →
+                                          </p>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </button>
+
+                                  {applicationAction && (
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        await openBuyerNotification(notification);
+                                        router.push(applicationAction.href);
+                                      }}
+                                      className="ml-4 mt-3 rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-700"
+                                    >
+                                      {applicationAction.label}
+                                    </button>
                                   )}
-                                  <div className="min-w-0 flex-1">
-                                    <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                                      {notification.title}
-                                    </p>
-                                    <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
-                                      {notification.body}
-                                    </p>
-                                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                                      {new Date(notification.created_at).toLocaleString("en-TZ")}
-                                    </p>
-                                    {notification.order_id && (
-                                      <p className="mt-2 text-xs font-semibold text-blue-600 dark:text-blue-400">
-                                        View order tracking →
-                                      </p>
-                                    )}
-                                  </div>
                                 </div>
-                              </button>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </div>
@@ -1156,7 +1187,7 @@ export function MarketplaceHeader() {
                     href="/seller"
                     className="flex items-center gap-2 rounded-lg px-2 py-2 text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
-                    <ReceiptText size={18} />
+                    <Store size={18} />
                     Seller Dashboard
                   </Link>
 
@@ -1591,20 +1622,3 @@ export function MarketplaceHeader() {
     </>
   );
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

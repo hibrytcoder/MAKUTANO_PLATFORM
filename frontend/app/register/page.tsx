@@ -1,4 +1,4 @@
-﻿
+
 'use client';
 
 import Link from 'next/link';
@@ -36,6 +36,7 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [showPendingPopup, setShowPendingPopup] = useState(false);
 
   const [form, setForm] = useState({
     full_name: '',
@@ -155,16 +156,14 @@ saveAuthUser(loginResponse.data.user);
 
       if (role === 'buyer') {
         setMessage('Your buyer account has been created successfully.');
-      } else {
-        setMessage(
-          `Your ${role} account application has been submitted. You can use your buyer account while waiting for administrator approval.`
-        );
-      }
 
-      // Allow the user to read the confirmation before navigating.
-      window.setTimeout(() => {
-        router.push('/');
-      }, 4000);
+        // Preserve the existing buyer redirect.
+        window.setTimeout(() => {
+          router.push('/');
+        }, 4000);
+      } else {
+        setShowPendingPopup(true);
+      }
 
     } catch (err) {
       setError(
@@ -543,6 +542,39 @@ saveAuthUser(loginResponse.data.user);
             </div>
           )}
 
+          {showPendingPopup && (
+            <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="pending-verification-title"
+                className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl dark:bg-slate-900"
+              >
+                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-600 dark:bg-amber-950/40">
+                  <Building2 className="h-7 w-7" />
+                </div>
+
+                <h2 id="pending-verification-title" className="text-center text-xl font-bold text-slate-900 dark:text-white">
+                  Application Pending Verification
+                </h2>
+
+                <p className="mt-3 text-center text-sm leading-6 text-slate-600 dark:text-slate-300">
+                  Your {role} application has been submitted successfully and is waiting
+                  for administrator verification. You will receive an update through
+                  your notifications when your application is reviewed.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => router.push(`/application-pending?type=${role}`)}
+                  className="mt-6 w-full rounded-lg bg-blue-600 px-4 py-3 text-sm font-semibold text-white hover:bg-blue-700"
+                >
+                  Continue to Verification Status
+                </button>
+              </div>
+            </div>
+          )}
+
           <button
             type="submit"
             disabled={loading || Boolean(message)}
@@ -566,7 +598,3 @@ saveAuthUser(loginResponse.data.user);
     </div>
   );
 }
-
-
-
-

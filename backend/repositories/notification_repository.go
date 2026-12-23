@@ -112,3 +112,32 @@ func (r *NotificationRepository) MarkAllAsRead(userID uuid.UUID) error {
 		Where("user_id = ? AND read_at IS NULL", userID).
 		Update("read_at", now).Error
 }
+
+// ReplaceApplicationDecision keeps only the latest application decision
+// notification for this user and application type.
+func (r *NotificationRepository) ReplaceApplicationDecision(
+	notification *models.Notification,
+	applicationType string,
+) error {
+	if err := r.validateDB(); err != nil {
+		return err
+	}
+	if notification == nil {
+		return errors.New("notification is required")
+	}
+
+	approvedType := applicationType + "_application_approved"
+	rejectedType := applicationType + "_application_rejected"
+
+	return r.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where(
+			"user_id = ? AND type IN ?",
+			notification.UserID,
+			[]string{approvedType, rejectedType},
+		).Delete(&models.Notification{}).Error; err != nil {
+			return err
+		}
+
+		return tx.Create(notification).Error
+	})
+}
